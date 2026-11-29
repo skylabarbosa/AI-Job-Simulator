@@ -1,8 +1,17 @@
-import { BarChart3, Bell, CircleHelp, LayoutDashboard, LogOut, PanelsTopLeft, Sparkles, TrendingUp } from 'lucide-react'
+import {
+  BarChart3,
+  Bell,
+  CircleHelp,
+  Folder,
+  LayoutGrid,
+  LogOut,
+  Sparkles,
+} from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import type { ReactNode } from 'react'
 
 import { useAuth } from '../auth/useAuth'
+import { getLearnerProgress, type LearnerRecentActivity } from '../services/api/learner'
 import { Button } from './ui/button'
 
 interface LearnerAppShellProps {
@@ -10,24 +19,76 @@ interface LearnerAppShellProps {
 }
 
 export const learnerNavItems = [
-  { label: 'Dashboard', to: '/app', icon: LayoutDashboard },
-  { label: 'Projects', to: '/learner/projects', icon: PanelsTopLeft },
+  { label: 'Dashboard', to: '/app', icon: LayoutGrid },
+  { label: 'Projects', to: '/learner/projects', icon: Folder },
   { label: 'My Progress', to: '/learner/progress', icon: BarChart3 },
   { label: 'Skills', to: '/learner/skills', icon: Sparkles },
 ]
+
+function getInitials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || 'LR'
+  )
+}
+
+function isNavItemActive(to: string, pathname: string, hash: string): boolean {
+  if (to === '/app') {
+    return pathname === '/app' && !hash
+  }
+  return pathname.startsWith(to)
+}
 
 export function LearnerAppShell({ children }: LearnerAppShellProps) {
   const { profile, signOut } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [recentActivity, setRecentActivity] = useState<LearnerRecentActivity[]>([])
+  const notifRef = useRef<HTMLDivElement>(null)
+  const sidebarBellRef = useRef<HTMLButtonElement>(null)
+
   const isWorkspace = location.pathname.includes('/tasks/') && location.pathname.endsWith('/workspace')
   const displayName = profile?.display_name ?? 'Learner'
-  const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'LR'
+  const initials = getInitials(displayName)
   const activeNavLabel = isWorkspace
     ? 'Task workspace'
-    : learnerNavItems.find(({ to }) => to === '/app'
-      ? location.pathname === '/app' && !location.hash
-      : location.pathname.startsWith(to))?.label ?? 'Learner space'
+    : learnerNavItems.find(({ to }) => isNavItemActive(to, location.pathname, location.hash))?.label ?? 'Learner space'
+
+  useEffect(() => {
+    if (!notifOpen) return
+    let active = true
+    void getLearnerProgress()
+      .then((data) => {
+        if (!active) return
+        setRecentActivity(data.recent_activity.slice(0, 5))
+      })
+      .catch(() => {
+        if (active) setRecentActivity([])
+      })
+    return () => {
+      active = false
+    }
+  }, [notifOpen])
+
+  useEffect(() => {
+    if (!notifOpen) return
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target as Node
+      const insideTopbar = notifRef.current?.contains(target)
+      const insideSidebarBell = sidebarBellRef.current?.contains(target)
+      if (!insideTopbar && !insideSidebarBell) {
+        setNotifOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [notifOpen])
 
   const handleSignOut = async () => {
     await signOut()
@@ -35,9 +96,7 @@ export function LearnerAppShell({ children }: LearnerAppShellProps) {
   }
 
   const renderNavItems = (className: string) => learnerNavItems.map(({ label, to, icon: Icon }) => {
-    const isActive = to === '/app'
-      ? location.pathname === '/app' && !location.hash
-      : location.pathname.startsWith(to)
+    const isActive = isNavItemActive(to, location.pathname, location.hash)
     return (
       <Link
         className={`${className}${isActive ? ' learner-nav-link-active' : ''}`}
@@ -48,7 +107,6 @@ export function LearnerAppShell({ children }: LearnerAppShellProps) {
       >
         <span className="learner-nav-icon"><Icon size={17} aria-hidden="true" /></span>
         <span>{label}</span>
-        {isActive && <span className="learner-nav-active-pill" aria-hidden="true" />}
       </Link>
     )
   })
@@ -62,44 +120,50 @@ export function LearnerAppShell({ children }: LearnerAppShellProps) {
         {/* Brand */}
         <div className="learner-sidebar-head">
           <Link className="learner-brand" to="/app" aria-label="SkillUp dashboard">
-            <span className="learner-brand-plate">
-              <img src="/assets/brand/skillup-logo.png" alt="SkillUp" />
-            </span>
+            <img
+              className="learner-brand-mark"
+              src="/assets/brand/skillup-mark.png"
+              alt=""
+              aria-hidden="true"
+            />
+            <span className="learner-brand-wordmark">SkillUp</span>
+            <span className="learner-brand-badge">LEARNER</span>
           </Link>
-          <button className="learner-notifications" type="button" aria-label="Notifications">
-            <Bell size={16} />
+          <button
+            ref={sidebarBellRef}
+            className="learner-notifications"
+            type="button"
+            aria-label="Toggle notifications"
+            aria-expanded={notifOpen}
+            onClick={() => setNotifOpen((open) => !open)}
+          >
+            <Bell size={15} aria-hidden="true" />
           </button>
         </div>
 
         {/* Nav */}
         <nav className="learner-nav" aria-label="Learner navigation">
-          <div className="learner-nav-section-label">Menu</div>
+          <div className="learner-nav-section-label">MAIN</div>
           {renderNavItems('learner-nav-link')}
-        </nav>
 
-        {/* Learning streak / mini widget */}
-        <div className="learner-sidebar-streak" aria-label="Weekly activity">
-          <div className="learner-streak-header">
-            <TrendingUp size={14} aria-hidden="true" />
-            <span>Your streak</span>
-          </div>
-          <div className="learner-streak-dots" aria-hidden="true">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => (
-              <div key={day} className="learner-streak-day">
-                <span className={`learner-streak-dot${i < 5 ? ' learner-streak-dot-active' : ''}`} />
-                <span>{day}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+          <div className="learner-nav-divider" aria-hidden="true" />
+
+          <div className="learner-nav-section-label">SUPPORT</div>
+          <a className="learner-nav-link" href="mailto:support@skillup.example">
+            <span className="learner-nav-icon"><CircleHelp size={17} aria-hidden="true" /></span>
+            <span>Help &amp; Support</span>
+          </a>
+        </nav>
 
         {/* Footer */}
         <div className="learner-sidebar-footer">
-          <a className="learner-sidebar-utility" href="mailto:support@skillup.example">
-            <CircleHelp size={16} aria-hidden="true" />
-            <span>Help &amp; Support</span>
-          </a>
-          <Button className="learner-signout learner-sidebar-utility" variant="ghost" size="sm" onClick={handleSignOut} aria-label="Sign out">
+          <Button
+            className="learner-signout-pill"
+            variant="ghost"
+            size="sm"
+            onClick={handleSignOut}
+            aria-label="Sign out"
+          >
             <LogOut size={16} aria-hidden="true" />
             <span>Sign out</span>
           </Button>
@@ -116,9 +180,13 @@ export function LearnerAppShell({ children }: LearnerAppShellProps) {
       {/* ── Mobile header ── */}
       <header className="learner-mobile-header">
         <Link className="learner-brand" to="/app" aria-label="SkillUp dashboard">
-          <span className="learner-brand-plate">
-            <img src="/assets/brand/skillup-logo.png" alt="SkillUp" />
-          </span>
+          <img
+            className="learner-brand-mark"
+            src="/assets/brand/skillup-mark.png"
+            alt=""
+            aria-hidden="true"
+          />
+          <span className="learner-brand-wordmark">SkillUp</span>
         </Link>
         <span className="learner-mobile-context" aria-current="page">{activeNavLabel}</span>
         <div className="learner-profile" aria-label={`${displayName}, learner`}>
@@ -136,7 +204,58 @@ export function LearnerAppShell({ children }: LearnerAppShellProps) {
       </nav>
 
       {/* ── Main content ── */}
-      <div id="main-content" tabIndex={-1}>
+      <div className="learner-main" id="main-content" tabIndex={-1}>
+        <div className="learner-main-topbar">
+          <div className="learner-topbar-actions" ref={notifRef}>
+            <div className="learner-notif-wrapper">
+              <button
+                type="button"
+                className="learner-topbar-icon-btn"
+                aria-label="Recent learning notifications"
+                aria-expanded={notifOpen}
+                onClick={() => setNotifOpen((open) => !open)}
+              >
+                <Bell size={17} aria-hidden="true" />
+              </button>
+              {notifOpen && (
+                <div className="learner-notif-popover" role="dialog" aria-label="Recent activity notifications">
+                  <div className="learner-notif-header">
+                    <strong>Recent Activity</strong>
+                    <Link to="/learner/progress" onClick={() => setNotifOpen(false)}>
+                      View details
+                    </Link>
+                  </div>
+                  {recentActivity.length === 0 ? (
+                    <p className="learner-notif-empty">No recent task notifications yet.</p>
+                  ) : (
+                    <ul className="learner-notif-list">
+                      {recentActivity.map((item, idx) => (
+                        <li key={`${item.task_id ?? item.project_id ?? 'act'}-${idx}`}>
+                          <Link
+                            to={item.project_id ? `/learner/projects/${item.project_id}` : '/learner/progress'}
+                            onClick={() => setNotifOpen(false)}
+                          >
+                            <span className="learner-notif-badge">{item.status || 'Activity'}</span>
+                            <strong>{item.task_title ?? 'Task update'}</strong>
+                            <small>{item.project_name ?? 'Project'}</small>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+            <Link
+              className="learner-topbar-avatar"
+              to="/learner/progress"
+              aria-label={`Progress profile for ${displayName}`}
+              title={displayName}
+            >
+              {initials}
+            </Link>
+          </div>
+        </div>
         {children ?? <Outlet />}
       </div>
     </div>

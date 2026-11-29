@@ -1,5 +1,9 @@
 import { getApi, postApi } from './client.ts'
 
+// The simulated client invokes a model before the exchange is atomically
+// persisted.  Keep the browser request alive through the provider timeout.
+const LEARNER_CLIENT_TURN_TIMEOUT_MS = 60_000
+
 export interface LearnerClientTaskContext {
   task_id: string
   title: string
@@ -114,5 +118,6 @@ export function sendLearnerClientMessage(
       release_id: releaseId,
       task_id: taskId ?? null,
     },
+    LEARNER_CLIENT_TURN_TIMEOUT_MS,
   )
 }

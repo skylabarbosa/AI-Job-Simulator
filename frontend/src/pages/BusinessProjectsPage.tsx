@@ -1,122 +1,197 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, Clock, FolderKanban, Plus, Trash2, TrendingUp } from 'lucide-react'
+import { FolderKanban, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 
-import { Button, ButtonLink } from '../components/ui/button'
-import { BusinessAppShell } from '../components/BusinessAppShell'
 import { useAuth } from '../auth/useAuth'
+import { BusinessAppShell } from '../components/BusinessAppShell'
+import { BusinessProjectCard } from '../components/BusinessProjectCard'
+import { Button } from '../components/ui/button'
+import {
+  filterBusinessProjects,
+  formatPadCount,
+  getWorkspaceSummaryWithFallback,
+  type BusinessProjectSummary,
+  type BusinessWorkspaceSummary,
+  type ProjectFilterOption,
+} from '../services/api/businessWorkspace'
 import { ApiError } from '../services/api/client'
-import { deleteProject, listProjects, type Project } from '../services/api/projects'
-
-function StatusBadge({ status }: { status: Project['status'] }) {
-  const map = {
-    active: { label: 'Published', className: 'biz-status-active' },
-    draft: { label: 'Draft', className: 'biz-status-draft' },
-    archived: { label: 'Archived', className: 'biz-status-archived' },
-  }
-  const { label, className } = map[status] ?? { label: status, className: '' }
-  return <span className={`biz-status-badge ${className}`}>{label}</span>
-}
+import { archiveProject, deleteProject } from '../services/api/projects'
 
 export function BusinessProjectsPage() {
   const { profile } = useAuth()
-  const [projects, setProjects] = useState<Project[]>([])
+  const [summary, setSummary] = useState<BusinessWorkspaceSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [retryCount, setRetryCount] = useState(0)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<ProjectFilterOption>('all')
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null)
-  const [deleteErrors, setDeleteErrors] = useState<Record<string, string>>({})
+  const [archivingProjectId, setArchivingProjectId] = useState<string | null>(null)
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    void listProjects()
-      .then(setProjects)
+    let active = true
+    void getWorkspaceSummaryWithFallback()
+      .then((data) => {
+        if (active) setSummary(data)
+      })
       .catch((requestError) => {
         console.error('Unable to load business projects.', requestError)
-        setError('We could not load your projects right now.')
+        if (active) setError('We could not load your projects right now.')
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [retryCount])
 
-  const activeCount = projects.filter((p) => p.status === 'active').length
-  const draftCount = projects.filter((p) => p.status === 'draft').length
+  const projects = summary?.projects ?? []
+  const totals = summary?.totals ?? {
+    total: 0,
+    published: 0,
+    drafts: 0,
+    awaiting_approval: 0,
+    archived: 0,
+  }
 
-  const handleDeleteProject = async (project: Project) => {
+  const filteredProjects = useMemo(
+    () => filterBusinessProjects(projects, search, filter),
+    [projects, search, filter],
+  )
+
+  const handleDeleteProject = async (project: BusinessProjectSummary) => {
     const confirmed = window.confirm(
       `Permanently delete "${project.name}"? This cannot be undone. Drafts with saved requirements or planning history cannot be deleted and should be archived instead.`,
     )
     if (!confirmed) return
 
     setDeletingProjectId(project.id)
-    setDeleteErrors((current) => {
+    setActionErrors((current) => {
       const next = { ...current }
       delete next[project.id]
       return next
     })
     try {
       await deleteProject(project.id)
-      setProjects((current) => current.filter((item) => item.id !== project.id))
+      setRetryCount((c) => c + 1)
     } catch (requestError) {
-      console.error(`Unable to delete draft project ${project.id}.`, requestError)
       const message = requestError instanceof ApiError
         ? requestError.message
         : 'We could not delete this project right now.'
-      setDeleteErrors((current) => ({ ...current, [project.id]: message }))
+      setActionErrors((current) => ({ ...current, [project.id]: message }))
     } finally {
       setDeletingProjectId(null)
     }
   }
 
+  const handleArchiveProject = async (project: BusinessProjectSummary) => {
+    const confirmed = window.confirm(`Archive "${project.name}"?`)
+    if (!confirmed) return
+
+    setArchivingProjectId(project.id)
+    setActionErrors((current) => {
+      const next = { ...current }
+      delete next[project.id]
+      return next
+    })
+    try {
+      await archiveProject(project.id)
+      setRetryCount((c) => c + 1)
+    } catch (requestError) {
+      const message = requestError instanceof ApiError
+        ? requestError.message
+        : 'We could not archive this project right now.'
+      setActionErrors((current) => ({ ...current, [project.id]: message }))
+    } finally {
+      setArchivingProjectId(null)
+    }
+  }
+
+  const canManageDraft = profile?.role === 'business'
+
   return (
     <BusinessAppShell>
       <main className="business-shell">
         <section className="business-content" aria-labelledby="projects-title">
-
-          {/* ── Page header ── */}
-          <div className="business-page-header">
-            <div className="business-page-header-copy">
+          <div className="biz-v2-header">
+            <div className="biz-v2-header-copy">
               <div className="biz-eyebrow">Business workspace</div>
               <h1 id="projects-title">Your Projects</h1>
-              <p className="biz-sub">Shape workplace challenges into meaningful learning experiences for talented learners.</p>
+              <p className="biz-sub">
+                Shape workplace challenges into meaningful learning experiences for talented learners.
+              </p>
             </div>
-            <ButtonLink className="biz-new-btn" to="/business/projects/new">
+            <Link className="biz-v2-create-btn" to="/business/projects/new">
               <Plus size={16} aria-hidden="true" />
-              New Project
-            </ButtonLink>
+              <span>Create Project</span>
+            </Link>
           </div>
 
-          {/* ── Stats row ── */}
-          {!loading && !error && projects.length > 0 && (
-            <div className="biz-stats-row" aria-label="Project summary">
-              <div className="biz-stat-chip">
-                <FolderKanban size={15} aria-hidden="true" />
-                <span><strong>{projects.length}</strong> Total</span>
+          {!loading && !error && (
+            <div className="biz-v2-projects-toolbar biz-v2-projects-toolbar-compact">
+              <div className="biz-stats-row" aria-label="Project summary">
+                <span className="biz-stat-chip">
+                  <strong>{formatPadCount(totals.total)}</strong> Total
+                </span>
+                <span className="biz-stat-chip biz-stat-chip-green">
+                  <strong>{formatPadCount(totals.published)}</strong> Published
+                </span>
+                <span className="biz-stat-chip biz-stat-chip-muted">
+                  <strong>{formatPadCount(totals.drafts)}</strong> Drafts
+                </span>
+                <span className="biz-stat-chip">
+                  <strong>{formatPadCount(totals.awaiting_approval)}</strong> Awaiting Approval
+                </span>
               </div>
-              <div className="biz-stat-chip biz-stat-chip-green">
-                <TrendingUp size={15} aria-hidden="true" />
-                <span><strong>{activeCount}</strong> Published</span>
-              </div>
-              <div className="biz-stat-chip biz-stat-chip-muted">
-                <Clock size={15} aria-hidden="true" />
-                <span><strong>{draftCount}</strong> Drafts</span>
+              <div className="biz-v2-filter-controls">
+                <label className="biz-v2-search-box">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search projects..."
+                    aria-label="Search projects"
+                  />
+                </label>
+                <label className="biz-v2-filter-select">
+                  <SlidersHorizontal size={15} aria-hidden="true" />
+                  <select
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value as ProjectFilterOption)}
+                    aria-label="Filter projects by status"
+                  >
+                    <option value="all">All Projects</option>
+                    <option value="active">Published</option>
+                    <option value="draft">Drafts</option>
+                    <option value="awaiting_approval">Awaiting Approval</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </label>
               </div>
             </div>
           )}
 
-          {/* ── Error ── */}
           {error && (
             <div className="biz-error-state" role="alert">
               <p>{error}</p>
               <Button
                 variant="outline"
-                onClick={() => { setLoading(true); setError(null); setRetryCount((c) => c + 1) }}
+                onClick={() => {
+                  setLoading(true)
+                  setError(null)
+                  setRetryCount((c) => c + 1)
+                }}
               >
                 Retry
               </Button>
             </div>
           )}
 
-          {/* ── Loading skeleton ── */}
           {loading && (
-            <div className="biz-skeleton-list" aria-live="polite" aria-label="Loading projects">
+            <div className="biz-v2-cards-grid" aria-live="polite" aria-label="Loading projects">
               {Array.from({ length: 3 }, (_, i) => (
                 <div className="biz-skeleton-card" key={i}>
                   <div className="biz-skeleton-line biz-skeleton-title" />
@@ -127,69 +202,47 @@ export function BusinessProjectsPage() {
             </div>
           )}
 
-          {/* ── Empty state ── */}
           {!loading && !error && projects.length === 0 && (
             <div className="biz-empty-state">
               <span className="biz-empty-icon"><FolderKanban size={28} aria-hidden="true" /></span>
               <h2>No projects yet</h2>
               <p>Create your first project to start shaping a workplace learning experience for learners.</p>
-              <ButtonLink className="biz-new-btn" to="/business/projects/new">
+              <Link className="biz-v2-create-btn" to="/business/projects/new">
                 <Plus size={16} aria-hidden="true" />
-                Create your first project
-              </ButtonLink>
+                <span>Create your first project</span>
+              </Link>
             </div>
           )}
 
-          {/* ── Project cards ── */}
-          {!loading && !error && projects.length > 0 && (
-            <div className="biz-project-grid">
-              {projects.map((project) => (
-                <article className="biz-project-card" key={project.id}>
-                  <div className="biz-project-card-top">
-                    <StatusBadge status={project.status} />
-                    <time className="biz-project-date" dateTime={project.created_at}>
-                      {new Date(project.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                    </time>
-                  </div>
-                  <h2 className="biz-project-title">{project.name}</h2>
-                  {project.business_problem && (
-                    <p className="biz-project-desc">{project.business_problem}</p>
-                  )}
-                  <div className="biz-project-card-footer">
-                    <div className="biz-project-actions">
-                      {profile?.role === 'business' && project.status === 'draft' && (
-                        <ButtonLink className="biz-open-btn" to={`/business/projects/${project.id}/intake`}>
-                          Continue intake
-                        </ButtonLink>
-                      )}
-                      <ButtonLink className="biz-open-btn" variant="outline" to={`/business/projects/${project.id}`}>
-                        Open project <ArrowRight size={15} aria-hidden="true" />
-                      </ButtonLink>
-                      {profile?.role === 'business' && project.status === 'draft' && (
-                        <Button
-                          className="biz-delete-btn"
-                          variant="outline"
-                          disabled={deletingProjectId === project.id}
-                          onClick={() => void handleDeleteProject(project)}
-                          aria-label={`Delete ${project.name}`}
-                        >
-                          <Trash2 size={15} aria-hidden="true" />
-                          {deletingProjectId === project.id ? 'Deleting…' : 'Delete'}
-                        </Button>
-                      )}
-                    </div>
-                    {deleteErrors[project.id] && (
-                      <p className="biz-delete-error" role="alert">{deleteErrors[project.id]}</p>
-                    )}
-                  </div>
-                </article>
+          {!loading && !error && projects.length > 0 && filteredProjects.length === 0 && (
+            <div className="biz-empty-state">
+              <h2>No matching projects</h2>
+              <p>Try adjusting your search or status filter.</p>
+              <Button variant="outline" onClick={() => { setSearch(''); setFilter('all') }}>
+                Reset filters
+              </Button>
+            </div>
+          )}
+
+          {!loading && !error && filteredProjects.length > 0 && (
+            <div className="biz-v2-cards-grid">
+              {filteredProjects.map((project) => (
+                <BusinessProjectCard
+                  key={project.id}
+                  project={project}
+                  canManageDraft={canManageDraft}
+                  deleting={deletingProjectId === project.id}
+                  archiving={archivingProjectId === project.id}
+                  actionError={actionErrors[project.id] ?? null}
+                  onDelete={(item) => void handleDeleteProject(item)}
+                  onArchive={(item) => void handleArchiveProject(item)}
+                />
               ))}
 
-              {/* "Add new" card */}
-              <ButtonLink className="biz-add-card" to="/business/projects/new" aria-label="Create a new project">
+              <Link className="biz-add-card" to="/business/projects/new" aria-label="Create a new project">
                 <span className="biz-add-icon"><Plus size={22} /></span>
                 <span>Create new project</span>
-              </ButtonLink>
+              </Link>
             </div>
           )}
         </section>

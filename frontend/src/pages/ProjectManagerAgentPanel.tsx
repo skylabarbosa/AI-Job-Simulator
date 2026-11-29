@@ -16,7 +16,13 @@ const taskStatusLabels: Record<ProjectManagerTaskStatus, string> = {
   completed: 'Completed',
 }
 
-export function ProjectManagerAgentPanel({ projectId }: { projectId: string }) {
+export function ProjectManagerAgentPanel({
+  projectId,
+  initialPrompt,
+}: {
+  projectId: string
+  initialPrompt?: string
+}) {
   const [loadedProject, setLoadedProject] = useState<{
     projectId: string
     context?: ProjectManagerContext
@@ -50,7 +56,7 @@ export function ProjectManagerAgentPanel({ projectId }: { projectId: string }) {
   const loading = loadedProject?.projectId !== projectId
 
   return (
-    <section className="project-manager-panel blueprint-block" aria-labelledby="project-manager-heading">
+    <section className="project-manager-panel blueprint-block" id="project-manager" aria-labelledby="project-manager-heading">
       <div className="project-section-heading">
         <div>
           <div className="auth-eyebrow">Read-only project guidance</div>
@@ -325,7 +331,7 @@ export function ProjectManagerAgentPanel({ projectId }: { projectId: string }) {
 
         </>
       )}
-      <ProjectManagerConversations projectId={projectId} />
+      <ProjectManagerConversations projectId={projectId} initialPrompt={initialPrompt} />
     </section>
   )
 }

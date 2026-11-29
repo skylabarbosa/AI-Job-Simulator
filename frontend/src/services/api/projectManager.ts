@@ -1,5 +1,7 @@
 import { getApi, postApi } from './client.ts'
 
+const PROJECT_MANAGER_TURN_TIMEOUT_MS = 60_000
+
 export type ProjectManagerTaskStatus = 'pending' | 'in_progress' | 'blocked' | 'completed'
 
 export interface ProjectManagerDependency {
@@ -217,5 +219,5 @@ export function askProjectManager(
   return postApi<ProjectManagerAnswer>(`/learner/projects/${projectId}/manager/questions`, {
     question,
     history,
-  })
+  }, PROJECT_MANAGER_TURN_TIMEOUT_MS)
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { CheckCircle2, CircleDot, Clock3 } from 'lucide-react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ArrowDown, BotMessageSquare, CheckCircle2, CircleDot, Clock3 } from 'lucide-react'
 
 import { Button } from '../components/ui/button'
 import {
@@ -36,6 +36,8 @@ interface TaskSummary {
 export function LearnerProjectOverviewPage() {
   const { projectId } = useParams<{ projectId: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
+  const initialPmPrompt = (location.state as { pmPrompt?: string } | null)?.pmPrompt
   const [overview, setOverview] = useState<BlueprintOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -77,6 +79,14 @@ export function LearnerProjectOverviewPage() {
         setPerformanceError('Progress is temporarily unavailable.')
       })
   }, [performanceRetryCount, projectId])
+
+  useEffect(() => {
+    if (loading || location.hash !== '#project-manager') return
+    const section = document.getElementById('project-manager')
+    if (section && typeof section.scrollIntoView === 'function') {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [loading, location.hash])
 
   const handleSelectWorkArea = (areaName: string, forceReload = false) => {
     if (selectedWorkArea === areaName && !forceReload) {
@@ -186,6 +196,12 @@ export function LearnerProjectOverviewPage() {
           </div>
         </section>
 
+        <aside className="learner-project-agent-callout" aria-label="Project guide">
+          <span className="learner-project-agent-callout-icon"><BotMessageSquare size={19} /></span>
+          <div><strong>Need a clearer next step?</strong><p>Your Project Manager Agent can surface priorities, dependencies, and risks for this project.</p></div>
+          <a href="#project-manager">Open guide <ArrowDown size={15} aria-hidden="true" /></a>
+        </aside>
+
         <section className="project-journey" aria-labelledby="work-areas-title">
           <div className="project-section-heading">
             <div><div className="auth-eyebrow">Your path</div><h2 id="work-areas-title">Project journey</h2></div>
@@ -221,7 +237,13 @@ export function LearnerProjectOverviewPage() {
           {!performanceError && !performance && <p className="business-muted">Loading project progress...</p>}
         </article>
 
-        {projectId && <ProjectManagerAgentPanel key={projectId} projectId={projectId} />}
+        {projectId && (
+          <ProjectManagerAgentPanel
+            key={projectId}
+            projectId={projectId}
+            initialPrompt={initialPmPrompt}
+          />
+        )}
 
         <section className="project-task-queue" aria-labelledby="task-queue-title">
           <div className="project-section-heading">

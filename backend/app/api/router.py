@@ -20,6 +20,7 @@ from app.api.routes.learner_blueprints import router as learner_blueprints_route
 from app.api.routes.client_chat import router as client_chat_router
 from app.api.routes.project_manager import router as project_manager_router
 from app.api.routes.learner_client_agent import router as learner_client_agent_router
+from app.api.routes.business_workspace import router as business_workspace_router
 
 
 api_router = APIRouter()
@@ -43,3 +44,4 @@ api_router.include_router(learner_blueprints_router)
 api_router.include_router(client_chat_router)
 api_router.include_router(project_manager_router)
 api_router.include_router(learner_client_agent_router)
+api_router.include_router(business_workspace_router)

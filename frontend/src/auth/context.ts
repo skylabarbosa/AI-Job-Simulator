@@ -19,6 +19,7 @@ export interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<UserProfile>
   signUp: (email: string, password: string, displayName: string, role: Exclude<AppRole, 'admin'>) => Promise<boolean>
   signOut: () => Promise<void>
+  refreshProfile?: () => Promise<void>
   clearError: () => void
 }
 

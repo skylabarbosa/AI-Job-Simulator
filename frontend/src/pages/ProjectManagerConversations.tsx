@@ -50,7 +50,13 @@ function sendFailureMessage(error: unknown): string {
   return 'Your message was not sent. Please retry.'
 }
 
-export function ProjectManagerConversations({ projectId }: { projectId: string }) {
+export function ProjectManagerConversations({
+  projectId,
+  initialPrompt,
+}: {
+  projectId: string
+  initialPrompt?: string
+}) {
   const [conversations, setConversations] = useState<ProjectManagerConversation[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ProjectManagerMessage[]>([])
@@ -58,7 +64,7 @@ export function ProjectManagerConversations({ projectId }: { projectId: string }
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(initialPrompt ?? '')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)

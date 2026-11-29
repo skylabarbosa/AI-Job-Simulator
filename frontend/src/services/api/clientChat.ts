@@ -1,5 +1,10 @@
 import { getApi, postApi } from './client.ts'
 
+// A business-side turn can run extraction, requirement analysis, and an
+// agent response in sequence.  It therefore needs more time than a normal
+// CRUD request (whose default is 30 seconds).
+const CLIENT_AGENT_TURN_TIMEOUT_MS = 120_000
+
 export interface ClientChatConversation {
   id: string
   project_id: string
@@ -55,5 +60,9 @@ export function getClientChatConversation(conversationId: string): Promise<Clien
 }
 
 export function sendClientChatMessage(conversationId: string, content: string): Promise<ClientChatMessage> {
-  return postApi<ClientChatMessage>(`/client-chat/conversations/${conversationId}/messages`, { content })
+  return postApi<ClientChatMessage>(
+    `/client-chat/conversations/${conversationId}/messages`,
+    { content },
+    CLIENT_AGENT_TURN_TIMEOUT_MS,
+  )
 }

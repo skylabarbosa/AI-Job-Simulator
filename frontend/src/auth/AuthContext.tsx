@@ -189,6 +189,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     )
   }
 
+  const refreshProfile = async () => {
+    if (!session?.user) return
+    const nextProfile = await loadProfile(session.user.id)
+    setProfile(nextProfile)
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -200,6 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signIn,
         signUp,
         signOut,
+        refreshProfile,
         clearError: () => setError(null),
       }}
     >

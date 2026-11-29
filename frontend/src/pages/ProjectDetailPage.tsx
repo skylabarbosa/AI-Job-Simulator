@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 
 import { Button, ButtonLink } from '../components/ui/button'
 import { BusinessAppShell } from '../components/BusinessAppShell'
@@ -35,6 +35,7 @@ function projectInput(project: Project): ProjectInput {
 export function ProjectDetailPage() {
   const { profile } = useAuth()
   const { projectId } = useParams<{ projectId: string }>()
+  const location = useLocation()
   const [project, setProject] = useState<Project | null>(null)
   const [datasets, setDatasets] = useState<Dataset[]>([])
   const [form, setForm] = useState<ProjectInput | null>(null)
@@ -309,6 +310,14 @@ export function ProjectDetailPage() {
       window.clearInterval(intervalId)
     }
   }, [analysisHistory[0]?.analysis_status, analysisHistory[0]?.id, extractionTarget, projectId])
+
+  useEffect(() => {
+    if (!location.hash || loading) return
+    const target = document.getElementById(location.hash.slice(1))
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [loading, location.hash])
 
   const handleGenerateBlueprint = async () => {
     if (!projectId) return
@@ -677,6 +686,17 @@ export function ProjectDetailPage() {
           </div>
         </div>
         {error && <p className="auth-error" role="alert">{error}</p>}
+        {profile?.role === 'business' && (
+          <nav className="biz-v2-detail-jumpbar" aria-label="Project workflow stages">
+            <a href="#brief">1. Brief</a>
+            <a href="#extraction">2. Extraction</a>
+            <a href="#analysis">3. Analysis</a>
+            <a href="#client-chat">4. Client Agent</a>
+            <a href="#planning">5. Planning</a>
+            <a href="#blueprint">6. Blueprint</a>
+            <a href="#datasets">7. Datasets</a>
+          </nav>
+        )}
         {profile?.role !== 'business' && <section className="business-workflow-section" aria-labelledby="workflow-title">
           <h2 id="workflow-title">Project workflow</h2>
           <ol className="business-workflow">
@@ -688,7 +708,7 @@ export function ProjectDetailPage() {
             <li className={isPublished ? 'business-workflow-complete' : ''}><span>6</span><div><strong>Publishing</strong><small>{publishingStatus}</small></div></li>
           </ol>
         </section>}
-        <section className="project-information-section" aria-labelledby="project-information-title">
+        <section id="brief" className="project-information-section" aria-labelledby="project-information-title">
           <div className="business-section-heading">
             <div className="auth-eyebrow">Project brief</div>
             <h2 id="project-information-title">Project information</h2>
@@ -710,7 +730,7 @@ export function ProjectDetailPage() {
         )}
         </section>
         {profile?.role === 'business' && (
-          <section className="dataset-section" aria-labelledby="requirement-extraction-title">
+          <section id="extraction" className="dataset-section" aria-labelledby="requirement-extraction-title">
             <div className="dataset-header">
               <div>
                 <div className="auth-eyebrow">AI requirement extraction</div>
@@ -924,7 +944,7 @@ export function ProjectDetailPage() {
           </section>
         )}
         {profile?.role === 'business' && extractionTarget?.projectId === projectId && extractionRun?.extraction_status === 'completed' && (
-          <section className="dataset-section" aria-labelledby="requirement-analysis-title">
+          <section id="analysis" className="dataset-section" aria-labelledby="requirement-analysis-title">
             <div className="dataset-header">
               <div>
                 <div className="auth-eyebrow">AI requirement analysis</div>
@@ -992,37 +1012,43 @@ export function ProjectDetailPage() {
           </section>
         )}
         {profile?.role === 'business' && projectId && (
-          <ClientChatSection
-            projectId={projectId}
-            submissionId={clientChatSubmissionId}
-            submissionLoading={extractionLoading}
-            submissionError={extractionError}
-            onRetrySubmission={() => setExtractionRetryCount((count) => count + 1)}
-          />
+          <div id="client-chat">
+            <ClientChatSection
+              projectId={projectId}
+              submissionId={clientChatSubmissionId}
+              submissionLoading={extractionLoading}
+              submissionError={extractionError}
+              onRetrySubmission={() => setExtractionRetryCount((count) => count + 1)}
+            />
+          </div>
         )}
         {profile?.role === 'business' && projectId && (
-          <ProjectPlanningSection
-            projectId={projectId}
-            source={extractionTarget && extractionRun?.extraction_status === 'completed'
-              ? {
-                  submissionId: extractionTarget.submissionId,
-                  versionId: extractionTarget.versionId,
-                  extractionRunId: extractionRun.id,
-                }
-              : null}
-            analyses={analysisLoadedExtractionId === extractionRun?.id ? analysisHistory : []}
-            analysesLoading={
-              extractionLoading
-              || analysisLoading
-              || (extractionRun?.extraction_status === 'completed'
-                && analysisLoadedExtractionId !== extractionRun.id)
-            }
-          />
+          <div id="planning">
+            <ProjectPlanningSection
+              projectId={projectId}
+              source={extractionTarget && extractionRun?.extraction_status === 'completed'
+                ? {
+                    submissionId: extractionTarget.submissionId,
+                    versionId: extractionTarget.versionId,
+                    extractionRunId: extractionRun.id,
+                  }
+                : null}
+              analyses={analysisLoadedExtractionId === extractionRun?.id ? analysisHistory : []}
+              analysesLoading={
+                extractionLoading
+                || analysisLoading
+                || (extractionRun?.extraction_status === 'completed'
+                  && analysisLoadedExtractionId !== extractionRun.id)
+              }
+            />
+          </div>
         )}
         {profile?.role === 'business' && projectId && (
-          <ProjectBlueprintSection projectId={projectId} />
+          <div id="blueprint">
+            <ProjectBlueprintSection projectId={projectId} />
+          </div>
         )}
-        <section className="dataset-section" aria-labelledby="datasets-title">
+        <section id="datasets" className="dataset-section" aria-labelledby="datasets-title">
           <div className="dataset-header">
             <div>
               <div className="auth-eyebrow">Project files</div>

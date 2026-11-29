@@ -23,7 +23,7 @@ export function AuthenticatedPage() {
   }
 
   if (profile?.role === 'business' || profile?.role === 'admin') {
-    return <Navigate to="/business/projects" replace />
+    return <Navigate to="/business/dashboard" replace />
   }
 
   return (
