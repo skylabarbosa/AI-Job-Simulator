@@ -26,22 +26,26 @@ export function LearnerDashboardPage() {
   useEffect(() => {
     let cancelled = false
 
-    void Promise.all([listAvailableProjects(), getLearnerProgress(), getLearnerSkills()])
-      .then(([availableProjects, learnerProgress, learnerSkills]) => {
-        const progressByProject = new Map(learnerProgress.projects.map((item) => [item.project_id, item]))
-        const snapshots = availableProjects.map((project) => ({
-          project,
-          performance: performanceFromProgress(project.id, progressByProject.get(project.id)),
-        }))
+    void Promise.allSettled([listAvailableProjects(), getLearnerProgress(), getLearnerSkills()])
+      .then(([projectsResult, progressResult, skillsResult]) => {
+        if (cancelled) return
 
-        if (!cancelled) {
-          setProjects(snapshots)
+        const availableProjects = projectsResult.status === 'fulfilled' ? projectsResult.value : []
+        const learnerProgress = progressResult.status === 'fulfilled' ? progressResult.value : null
+        const learnerSkills = skillsResult.status === 'fulfilled' ? skillsResult.value : null
+
+        if (learnerProgress) {
+          const progressByProject = new Map(learnerProgress.projects.map((item) => [item.project_id, item]))
+          setProjects(availableProjects.map((project) => ({
+            project,
+            performance: performanceFromProgress(project.id, progressByProject.get(project.id)),
+          })))
           setProgressResponse(learnerProgress)
-          setSkills(learnerSkills.skills)
         }
-      })
-      .catch((requestError) => {
-        if (!cancelled) {
+        if (learnerSkills) setSkills(learnerSkills.skills)
+
+        if (projectsResult.status === 'rejected' && progressResult.status === 'rejected' && skillsResult.status === 'rejected') {
+          const requestError = projectsResult.reason
           setError(requestError instanceof Error ? requestError.message : 'Unable to load your dashboard.')
         }
       })

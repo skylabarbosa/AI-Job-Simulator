@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app.api.routes.datasets import _inspect_csv
 from app.api.routes.projects import list_available_projects
-from app.core.auth import AuthenticatedUser
+from app.core.auth import AuthenticatedSupabaseContext, AuthenticatedUser
 from app.schemas.auth import UserProfile
 from app.schemas.blueprints import BlueprintRecord, ProjectBlueprint
 from app.services.blueprint_service import _learner_project, _validate_dataset_fields, _validate_task_grounding, build_blueprint_overview
@@ -69,35 +69,29 @@ def _dataset_profile() -> dict:
 class BlueprintQualityTests(unittest.TestCase):
     def test_learner_projects_require_active_project_and_approved_blueprint(self) -> None:
         project_id = uuid4()
-
-        class Query:
-            def __init__(self, table: str):
-                self.table = table
-
-            def select(self, *_args):
-                return self
-
-            def eq(self, *_args):
-                return self
-
-            def in_(self, *_args):
-                return self
-
-            def order(self, *_args, **_kwargs):
-                return self
-
-            def execute(self):
-                if self.table == "project_blueprints":
-                    return SimpleNamespace(data=[{"project_id": str(project_id), "blueprint_json": _blueprint().model_dump(mode="json")}])
-                return SimpleNamespace(data=[{"id": str(project_id), "name": "Published project", "slug": "published-project", "desired_outcome": "A useful result."}])
+        runtime_project = {
+            "id": str(project_id),
+            "name": "Published project",
+            "slug": "published-project",
+            "release_id": str(uuid4()),
+            "blueprint_id": str(uuid4()),
+            "blueprint_version": 1,
+            "schema_version": "legacy_project_blueprint",
+            "legacy_blueprint": _blueprint().model_dump(mode="json"),
+        }
 
         class Client:
-            def table(self, table: str):
-                return Query(table)
+            def rpc(self, _function_name):
+                return SimpleNamespace(
+                    execute=lambda: SimpleNamespace(data=[runtime_project])
+                )
 
         learner = UserProfile(id=str(uuid4()), email="learner@example.com", role="learner")
-        with patch("app.api.routes.projects.get_supabase_client", return_value=Client()):
-            projects = list_available_projects(learner)
+        context = AuthenticatedSupabaseContext(
+            user=AuthenticatedUser(id=learner.id, email=learner.email),
+            client=Client(),
+        )
+        projects = list_available_projects(context, learner)
 
         self.assertEqual([project.id for project in projects], [project_id])
         self.assertEqual(projects[0].work_areas[0].name, "Analysis")

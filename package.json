@@ -1,4 +1,10 @@
 {
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix frontend test",
+    "lint": "npm --prefix frontend run lint",
+    "test:backend": "python -m pytest -q backend"
+  },
   "devDependencies": {
     "supabase": "^2.117.0"
   }

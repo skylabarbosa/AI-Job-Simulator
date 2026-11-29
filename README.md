@@ -31,12 +31,159 @@ role-checked, ownership-scoped APIs. Do not expose the service-role key to the
 frontend. Dataset storage uses the private `project-datasets` bucket and the
 API authorizes project access before issuing a ten-minute signed URL.
 
+### Business-client requirement extraction
+
+Business clients can start requirement extraction from a submitted immutable
+client-submission version on the project detail page. The API stores separate
+attempts linked to that exact version:
+
+- `POST /api/client-submissions/{submission_id}/versions/{version_id}/extractions`
+  starts or reuses the successful run; send `{"force_new": true}` for a new run.
+- `GET /api/client-submissions/{submission_id}/versions/{version_id}/extractions`
+  returns run status, validated output, warnings, and provider metadata.
+
+The additive database migration is
+`supabase/migrations/20261127000000_phase3_requirement_extractions.sql`; apply
+it to a development/test Supabase project before exercising these endpoints.
+Extraction uses the configured Gemini provider, validates JSON against the
+backend output models, and records the exact source reference and evidence for
+each item. PDF, DOCX, TXT, CSV, XLS, and XLSX attachments are handled from the
+existing private storage bucket. Unsupported or unreadable files produce
+warnings. Spreadsheet extraction selects bounded business-text cells with
+sheet/cell source references, filters common sensitive values, and profiles
+dataset-shaped sheets without sending their individual records. Limits default
+to 100 rows, 30 columns, and 12,000 extracted characters per spreadsheet and
+can be adjusted with `SPREADSHEET_MAX_ROWS`, `SPREADSHEET_MAX_COLUMNS`, and
+`SPREADSHEET_MAX_TEXT_CHARS`, up to safety caps of 1,000 rows, 100 columns,
+and 24,000 characters.
+
+### Phase 9B business-side client agent
+
+`POST /api/client-chat/conversations/{conversation_id}/messages` saves the
+client message, runs the existing extraction and analysis engines with recent
+client chat evidence, and returns the persisted AI assistant reply. Clarifying
+answers are linked through the existing clarification-response engine. Assistant
+messages retain client-stated evidence separately from AI suggestions and
+assumptions in `agent_metadata`; the project chat displays those labels and
+evidence. Apply
+`supabase/migrations/20261208000000_phase9b_client_agent.sql` after the Phase 9A
+chat migration. Provider, malformed-response, or timeout failures return an
+explicit service error; the client message remains saved for conversation
+history.
+
+### Project Manager Agent Phase 2A learner conversations
+
+The Project Manager workspace stores learner-owned conversations separately
+from the business-side Client Agent chat. It lists and resumes conversations,
+persists learner messages and follow-ups, and displays project-management
+starter questions. AI replies are intentionally not generated in Phase 2A.
+Access is limited to authenticated learners with visibility of the active
+published project release, and database RLS scopes both conversations and
+messages to their learner owner.
+
+Apply
+`supabase/migrations/20261209000000_phase2a_project_manager_conversations.sql`.
+See [`docs/project-manager-agent-phase-2a.md`](docs/project-manager-agent-phase-2a.md)
+for API and local verification details. The local database integration harness
+applies this migration after Phase 8.
+
+### Project Manager Agent Phase 2C unified intelligence
+
+Learner Project Manager conversations now answer from the current, authenticated
+learner's published project context and reuse the Phase 1A–1C status,
+dependency, workload/priority, monitoring, submission/evaluation, risk, and
+requirement-impact analyses. Follow-ups use the saved conversation history.
+Assistant messages persist recommendations with supporting evidence,
+project/task references, and suggested next questions. The service remains
+advisory; a database RPC atomically saves each learner/assistant exchange only
+for the learner's own conversation and the release used to produce the answer.
+Business-side Client Agent conversations remain separate.
+
+Apply
+`supabase/migrations/20261210000000_phase2c_project_manager_exchanges.sql`
+after the Phase 2A conversation migration. See
+[`docs/project-manager-agent-phase-2c.md`](docs/project-manager-agent-phase-2c.md)
+for implementation boundaries and verification commands.
+
+### Phase 5A plan persistence and local database tests
+
+Phase 5A writes a complete plan through the `persist_project_plan` database
+function. The function owns the transaction, enforces project ownership,
+deduplicates concurrent requests by project and idempotency key, and marks a
+plan stale when a newer Phase 4 analysis completes. The
+`GET /api/client-submissions/plans/{plan_id}/freshness` boundary must be called
+before a consumer uses a plan; a stored `validated` status alone is not proof
+that its analysis, evidence manifest, and immutable submission version remain
+current.
+
+Database integration tests use only the isolated local Supabase database. They
+reject non-loopback database URLs and never use the linked or hosted project:
+`db reset --no-seed` recreates the local test database, so use it only for
+disposable local data.
+
+```powershell
+# From the repository root; Docker Desktop must be running.
+npm.cmd exec supabase -- start
+npm.cmd exec supabase -- db reset --no-seed
+
+Set-Location backend
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m pytest -q tests\integration\test_phase5a_database.py
+```
+
+The test default is
+`postgresql://postgres:postgres@127.0.0.1:54322/postgres`; override it only
+with another loopback address in `SUPABASE_DB_URL`. If the local database is
+unavailable, the tests are skipped as blocked and do not count as verification.
+
+Database idempotency protects writes only. Phase 5B's separate persisted
+generation claim prevents concurrent duplicate model calls before persistence;
+no database transaction is held open during that call.
+
+### Phase 5B AI project planning
+
+Phase 5B adds the `project_plan_generation_runs` claim lifecycle in
+`supabase/migrations/20261202000000_phase5b_project_plan_generation.sql`.
+Apply it after the Phase 5A migration. The authenticated business client sends
+the exact selected completed analysis run to:
+
+```text
+POST /api/client-submissions/{submission_id}/versions/{version_id}/extractions/{extraction_run_id}/analyses/{analysis_run_id}/plans/generate
+{"idempotency_key": "<caller-generated key>"}
+GET  /api/projects/{project_id}/plans/runs
+GET  /api/client-submissions/plans/{plan_id}
+GET  /api/client-submissions/plans/{plan_id}/output
+```
+
+The generation claim is acquired before the Gemini request and binds the
+idempotency identity to the exact submission version/hash, analysis, evidence
+manifest/hash, prompt version, and planning schema. Failed claims can be retried
+with the same key; concurrent requests share one active generation. A generated
+plan is persisted through the Phase 5A atomic RPC, including deterministic
+validation findings. The planning prompt is versioned as
+`project-planning-v1`. Required and suggested tools/technologies are labeled
+separately in task data. Phase 5A's persisted task contract remains authoritative:
+`planned` is displayed as “not started,” and complexity uses `low`, `medium`,
+and `high`.
+
+The database integration suite clones the current local Supabase schema into a
+disposable database, applies the Phase 5B, Phase 6, and Phase 7 migrations
+there, and drops only that test database afterward. It does not reset or modify
+the source local database. Run it with
+`python -m pytest -q tests/integration/test_phase5a_database.py` from `backend`.
+Phase 7's review, approval, publication, and learner-access boundary are
+documented in [`docs/phase-7-blueprint-review-publication.md`](docs/phase-7-blueprint-review-publication.md).
+
 ### Configuration
 
-Copy the example files and set values locally. Required backend values are
-`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; Gemini is optional for
-deterministic evaluation and needs `LLM_API_KEY` only for generation/semantic
-review. Production must set `APP_ENV=production` and explicit comma-separated
+Copy the example files and set values locally. The backend requires
+`SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
+`SUPABASE_ANON_KEY` must belong to the same Supabase project as the URL; when
+using the newer publishable-key format, set it to the frontend's
+`VITE_SUPABASE_PUBLISHABLE_KEY`. Gemini is optional for deterministic
+evaluation and needs `LLM_API_KEY` only for generation/semantic review.
+Production must set `APP_ENV=production` and explicit comma-separated
 HTTPS `CORS_ORIGINS`; wildcards are rejected while credentials are enabled.
 `LLM_TIMEOUT_SECONDS` and `LLM_MAX_REQUESTS_PER_MINUTE` provide bounded
 provider calls and a process-level cost guard.
@@ -96,37 +243,26 @@ Backend: FastAPI, Python, and Pydantic.
 
 ## Setup
 
-Create local environment files from the examples when needed:
+This workspace is configured to run its local frontend/backend against the
+single hosted Supabase project `mzspsmeyhxxdunotqclf`. Do not overwrite the
+existing ignored environment files with the examples.
 
-```powershell
-Copy-Item backend/.env.example backend/.env
-Copy-Item frontend/.env.example frontend/.env
-```
-
-No real secrets belong in these files or in source control.
+Running the app locally uses hosted production data and writes. Treat every
+local app action as a production action. The service-role key remains only in
+the ignored backend `.env`; never put it in a frontend variable or source file.
 
 ### Supabase setup
 
-Phase 2 requires a Supabase project for applying the database migration. The
-backend reads `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY`.
-The frontend may later use only `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_PUBLISHABLE_KEY`; never put the service-role key in a Vite
-environment variable or frontend source.
+The Supabase CLI link points to `mzspsmeyhxxdunotqclf`. The local Supabase
+stack is stopped and is not used by the app. CLI commands such as
+`supabase start`, `supabase status`, and `supabase migration list` target the
+local stack unless `--remote` is explicitly supplied; inspect their target
+before database operations. Raw `supabase status` output can contain local
+development credentials; do not paste it into chat or logs.
 
-Install backend dependencies before using the server-side database boundary:
-
-```powershell
-Set-Location backend
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-Apply the versioned migration with the Supabase CLI from the repository root:
-
-```powershell
-supabase link --project-ref <your-project-ref>
-supabase db push
-```
+Do not run `supabase db reset` against the hosted project. Any hosted migration
+requires a separate reviewed deployment plan and explicit approval; confirm
+the target is `mzspsmeyhxxdunotqclf` before applying it.
 
 The migration creates a project-agnostic schema for users, projects, datasets,
 modules, competencies, concepts, tasks, task mappings, rubrics, simulations,
@@ -170,6 +306,11 @@ $PORT` as the start command; use `/api/health` for the health check. Set
 the backend Supabase service-role credentials, and the backend-only Gemini key
 in Render. Database, Auth, and Storage are provided by Supabase; Gemini is
 backend-only.
+
+Before deploying, never commit `.env`, `.env.local`, Supabase credentials, or
+other secrets. The repository's example environment files contain variable
+names only. GitHub Actions runs the frontend build and tests and the backend
+test suite on every push and pull request.
 
 ## Phase 1 Status
 

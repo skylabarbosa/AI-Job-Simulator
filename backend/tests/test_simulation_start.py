@@ -28,7 +28,12 @@ from uuid import uuid4
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.core.auth import get_current_profile, get_current_user
+from app.core.auth import (
+    AuthenticatedSupabaseContext,
+    get_authenticated_supabase_context,
+    get_current_profile,
+    get_current_user,
+)
 from main import create_app
 from app.schemas.auth import AuthenticatedUser, UserProfile
 from app.services.simulation_service import start_or_resume_simulation
@@ -116,6 +121,13 @@ class FakeQuery:
         self._data = [r for r in self._data if str(r.get(field)) in [str(v) for v in values]]
         return self
 
+    def is_(self, field, value):
+        if value == "null":
+            self._data = [r for r in self._data if r.get(field) is None]
+        else:
+            self._data = [r for r in self._data if r.get(field) == value]
+        return self
+
     def order(self, *_, **__):
         return self
 
@@ -191,16 +203,22 @@ class TestSimulationStart(unittest.TestCase):
 
     def _route_client(self, *, role="learner", client=None):
         app = create_app()
-        app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        user = AuthenticatedUser(
             id=self.learner_id,
             email="learner@example.com",
         )
+        app.dependency_overrides[get_current_user] = lambda: user
         app.dependency_overrides[get_current_profile] = lambda: UserProfile(
             id=self.learner_id,
             email="learner@example.com",
             role=role,
         )
-        return TestClient(app), client or self._client()
+        fake_client = client or self._client()
+        app.dependency_overrides[get_authenticated_supabase_context] = lambda: AuthenticatedSupabaseContext(
+            user=user,
+            client=fake_client,
+        )
+        return TestClient(app), fake_client
 
     # ─────────────────────────────────────────────────────────────────────────
     # Test 1: Authenticated learner can start a valid task.
@@ -235,6 +253,13 @@ class TestSimulationStart(unittest.TestCase):
         records = {
             **self.base_records,
             "projects": [make_project(self.project_id, release_id=release_id)],
+            "project_releases": [{
+                "id": str(release_id),
+                "project_id": str(self.project_id),
+                "blueprint_id": self.base_records["project_blueprints"][0]["id"],
+                "source_blueprint_version_id": None,
+                "status": "published",
+            }],
             "modules": [make_module(self.module_id, self.project_id, release_id=release_id)],
             "tasks": [make_task(self.task_id, self.project_id, self.module_id, release_id=release_id)],
         }
@@ -405,7 +430,7 @@ class TestSimulationStart(unittest.TestCase):
                 task_id=self.task_id,
             )
 
-        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertEqual(ctx.exception.status_code, 404)
         inserts = [op for op in client.operations if op[0] == "insert" and op[1] == "simulations"]
         self.assertEqual(len(inserts), 0)
 

@@ -94,6 +94,8 @@ export interface BlueprintOverview {
   work_areas: BlueprintWorkAreaView[]
   assignments: BlueprintAssignmentView[]
   overall_expected_outcome: string
+  release_id?: string | null
+  schema_version?: string | null
 }
 
 export async function getBlueprint(projectId: string): Promise<BlueprintRecord | null> {

@@ -2,6 +2,7 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
+from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -291,18 +292,43 @@ def build_blueprint_overview(record: BlueprintRecord, project: dict) -> Blueprin
     )
 
 
-def get_approved_overview(project_id: UUID, user: AuthenticatedUser, profile: UserProfile) -> BlueprintOverview:
+def get_approved_overview(
+    project_id: UUID,
+    user: AuthenticatedUser,
+    profile: UserProfile,
+    *,
+    client: Any | None = None,
+) -> BlueprintOverview:
     project = _learner_project(project_id, user, profile)
+    release_client = client or get_supabase_client()
     release_id = project.get("published_release_id")
     if release_id:
         release = (
-            get_supabase_client().table("project_releases").select("blueprint_id, status")
+            release_client.table("project_releases").select("id, project_id, blueprint_id, status")
             .eq("id", str(release_id)).eq("project_id", str(project_id)).eq("status", "published")
             .limit(1).execute()
         )
         if not release.data:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Published project release not found")
-        response = get_supabase_client().table("project_blueprints").select("*").eq("id", release.data[0]["blueprint_id"]).eq("status", "approved").limit(1).execute()
+        release_record = release.data[0]
+        if (
+            str(release_record.get("id")) != str(release_id)
+            or str(release_record.get("project_id")) != str(project_id)
+            or release_record.get("status") != "published"
+            or not release_record.get("blueprint_id")
+        ):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Published project release not found")
+        blueprint_id = str(release_record["blueprint_id"])
+        response = (
+            get_supabase_client()
+            .table("project_blueprints")
+            .select("*")
+            .eq("id", blueprint_id)
+            .eq("project_id", str(project_id))
+            .eq("status", "approved")
+            .limit(1)
+            .execute()
+        )
     else:
         # Legacy releases predate explicit release identity. Do not rewrite
         # their historical rows; newly materialized releases always use above.
@@ -318,7 +344,14 @@ def get_approved_overview(project_id: UUID, user: AuthenticatedUser, profile: Us
         )
     if not response.data:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approved blueprint not found")
-    return build_blueprint_overview(BlueprintRecord.model_validate(response.data[0]), project)
+    blueprint_record = response.data[0]
+    if (
+        str(blueprint_record.get("project_id")) != str(project_id)
+        or blueprint_record.get("status") != "approved"
+        or (release_id and str(blueprint_record.get("id")) != blueprint_id)
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approved blueprint not found")
+    return build_blueprint_overview(BlueprintRecord.model_validate(blueprint_record), project)
 
 
 def approve_blueprint(project_id: UUID, blueprint_id: UUID, user: AuthenticatedUser, profile: UserProfile) -> BlueprintRecord:

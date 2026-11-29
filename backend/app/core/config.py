@@ -27,6 +27,7 @@ def _cors_origins() -> tuple[str, ...]:
 class Settings:
     app_name: str = os.getenv("APP_NAME", "AI Job Simulator Backend")
     supabase_url: str | None = os.getenv("SUPABASE_URL")
+    supabase_anon_key: str | None = os.getenv("SUPABASE_ANON_KEY")
     supabase_service_role_key: str | None = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     dataset_max_file_size_bytes: int = int(os.getenv("DATASET_MAX_FILE_SIZE_BYTES", str(10 * 1024 * 1024)))
     llm_provider: str = os.getenv("LLM_PROVIDER", "gemini")
@@ -34,6 +35,9 @@ class Settings:
     llm_model: str = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
     llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
     llm_max_requests_per_minute: int = int(os.getenv("LLM_MAX_REQUESTS_PER_MINUTE", "20"))
+    spreadsheet_max_rows: int = int(os.getenv("SPREADSHEET_MAX_ROWS", "100"))
+    spreadsheet_max_columns: int = int(os.getenv("SPREADSHEET_MAX_COLUMNS", "30"))
+    spreadsheet_max_text_chars: int = int(os.getenv("SPREADSHEET_MAX_TEXT_CHARS", "12000"))
     cors_origins: tuple[str, ...] = _cors_origins()
 
 

@@ -107,6 +107,14 @@ class FakeQuery:
         self._data = [row for row in self._data if str(row.get(field)) in expected]
         return self
 
+    def is_(self, field, value):
+        self._filters_applied = True
+        if value == "null":
+            self._data = [row for row in self._data if row.get(field) is None]
+        else:
+            self._data = [row for row in self._data if row.get(field) == value]
+        return self
+
     def order(self, field, *, desc=False):
         self._data = sorted(self._data, key=lambda row: row.get(field) or 0, reverse=desc)
         return self
@@ -150,6 +158,12 @@ class FakeQuery:
 class FakeClient:
     def __init__(self, records):
         self.records = {key: list(value) for key, value in records.items()}
+        if "modules" not in self.records:
+            modules = {}
+            for task in self.records.get("tasks", []):
+                key = (task["project_id"], task["module_id"])
+                modules[key] = make_module(task["module_id"], task["project_id"])
+            self.records["modules"] = list(modules.values())
         self.operations = []
 
     def table(self, table_name: str):

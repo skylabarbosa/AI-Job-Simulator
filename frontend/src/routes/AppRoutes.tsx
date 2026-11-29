@@ -30,7 +30,10 @@ export function AppRoutes() {
       </Route>
       <Route element={<ProtectedRoute roles={['business', 'admin']} />}>
         <Route path="/business/projects" element={<BusinessProjectsPage />} />
-        <Route path="/business/projects/new" element={<NewProjectPage />} />
+        <Route element={<ProtectedRoute roles={['business']} />}>
+          <Route path="/business/projects/new" element={<NewProjectPage />} />
+          <Route path="/business/projects/:projectId/intake" element={<NewProjectPage />} />
+        </Route>
         <Route path="/business/projects/:projectId" element={<ProjectDetailPage />} />
       </Route>
       <Route element={<ProtectedRoute roles={['learner']} />}>
@@ -49,4 +52,3 @@ export function AppRoutes() {
     </Routes>
   )
 }
-

@@ -1,0 +1,761 @@
+{
+  "$defs": {
+    "ProjectPlanAcceptanceCriterionOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "deliverable_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Deliverable Id"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "validation_metadata": {
+          "additionalProperties": true,
+          "title": "Validation Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "task_id",
+        "deliverable_id",
+        "validation_metadata"
+      ],
+      "title": "ProjectPlanAcceptanceCriterionOutput",
+      "type": "object"
+    },
+    "ProjectPlanDeliverableOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "format_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Format Type"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "task_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Task Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "format_type",
+        "requirement_ids",
+        "task_ids"
+      ],
+      "title": "ProjectPlanDeliverableOutput",
+      "type": "object"
+    },
+    "ProjectPlanDependencyOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "source_task_id": {
+          "format": "uuid",
+          "title": "Source Task Id",
+          "type": "string"
+        },
+        "prerequisite_task_id": {
+          "format": "uuid",
+          "title": "Prerequisite Task Id",
+          "type": "string"
+        },
+        "dependency_type": {
+          "enum": [
+            "finish_to_start",
+            "start_to_start"
+          ],
+          "title": "Dependency Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_task_id",
+        "prerequisite_task_id",
+        "dependency_type"
+      ],
+      "title": "ProjectPlanDependencyOutput",
+      "type": "object"
+    },
+    "ProjectPlanFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "category": {
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "related_requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Related Requirement Ids",
+          "type": "array"
+        },
+        "related_module_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Related Module Ids",
+          "type": "array"
+        },
+        "related_task_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Related Task Ids",
+          "type": "array"
+        },
+        "blocks_phase6": {
+          "title": "Blocks Phase6",
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "severity",
+        "description",
+        "related_requirement_ids",
+        "related_module_ids",
+        "related_task_ids",
+        "blocks_phase6",
+        "created_at"
+      ],
+      "title": "ProjectPlanFinding",
+      "type": "object"
+    },
+    "ProjectPlanModuleOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "objective": {
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "expected_outputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Outputs",
+          "type": "array"
+        },
+        "position": {
+          "minimum": 0,
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "objective",
+        "requirement_ids",
+        "expected_outputs",
+        "position"
+      ],
+      "title": "ProjectPlanModuleOutput",
+      "type": "object"
+    },
+    "ProjectPlanRequirementOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "requirement_id": {
+          "minLength": 1,
+          "title": "Requirement Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "category": {
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "client_stated",
+            "document_extracted",
+            "ai_inferred",
+            "client_clarification"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "extraction_status": {
+          "enum": [
+            "extracted",
+            "needs_analysis"
+          ],
+          "title": "Extraction Status",
+          "type": "string"
+        },
+        "source_references": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source References",
+          "type": "array"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "eligibility_reason": {
+          "title": "Eligibility Reason",
+          "type": "string"
+        },
+        "coverage_status": {
+          "enum": [
+            "covered",
+            "uncovered",
+            "excluded"
+          ],
+          "title": "Coverage Status",
+          "type": "string"
+        },
+        "module_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Module Ids",
+          "type": "array"
+        },
+        "task_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Task Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "requirement_id",
+        "description",
+        "category",
+        "provenance",
+        "extraction_status",
+        "source_references",
+        "eligible",
+        "eligibility_reason",
+        "coverage_status",
+        "module_ids",
+        "task_ids"
+      ],
+      "title": "ProjectPlanRequirementOutput",
+      "type": "object"
+    },
+    "ProjectPlanSource": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis_run_id": {
+          "format": "uuid",
+          "title": "Analysis Run Id",
+          "type": "string"
+        },
+        "evidence_manifest_id": {
+          "format": "uuid",
+          "title": "Evidence Manifest Id",
+          "type": "string"
+        },
+        "evidence_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Hash",
+          "type": "string"
+        },
+        "submission_id": {
+          "format": "uuid",
+          "title": "Submission Id",
+          "type": "string"
+        },
+        "submission_version_id": {
+          "format": "uuid",
+          "title": "Submission Version Id",
+          "type": "string"
+        },
+        "submission_version": {
+          "minimum": 1,
+          "title": "Submission Version",
+          "type": "integer"
+        },
+        "submission_content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Submission Content Hash",
+          "type": "string"
+        },
+        "baseline_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Id"
+        },
+        "baseline_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Version"
+        }
+      },
+      "required": [
+        "analysis_run_id",
+        "evidence_manifest_id",
+        "evidence_hash",
+        "submission_id",
+        "submission_version_id",
+        "submission_version",
+        "submission_content_hash"
+      ],
+      "title": "ProjectPlanSource",
+      "type": "object"
+    },
+    "ProjectPlanTaskOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "module_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Module Id"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "objective": {
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "task_type": {
+          "enum": [
+            "functional",
+            "technical",
+            "supporting"
+          ],
+          "title": "Task Type",
+          "type": "string"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "required_skills": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Skills",
+          "type": "array"
+        },
+        "technologies": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Technologies",
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
+        },
+        "expected_output": {
+          "minLength": 1,
+          "title": "Expected Output",
+          "type": "string"
+        },
+        "complexity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Complexity",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "blocked",
+            "ready"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "supporting_justification": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Supporting Justification"
+        },
+        "position": {
+          "minimum": 0,
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "module_id",
+        "title",
+        "description",
+        "objective",
+        "task_type",
+        "requirement_ids",
+        "required_skills",
+        "technologies",
+        "tools",
+        "expected_output",
+        "complexity",
+        "status",
+        "supporting_justification",
+        "position"
+      ],
+      "title": "ProjectPlanTaskOutput",
+      "type": "object"
+    },
+    "ProjectPlanValidationSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "valid": {
+          "title": "Valid",
+          "type": "boolean"
+        },
+        "topological_levels": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Topological Levels",
+          "type": "object"
+        },
+        "eligible_requirement_count": {
+          "minimum": 0,
+          "title": "Eligible Requirement Count",
+          "type": "integer"
+        },
+        "covered_requirement_count": {
+          "minimum": 0,
+          "title": "Covered Requirement Count",
+          "type": "integer"
+        },
+        "uncovered_requirement_count": {
+          "minimum": 0,
+          "title": "Uncovered Requirement Count",
+          "type": "integer"
+        },
+        "supporting_task_limit": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Supporting Task Limit",
+          "type": "number"
+        }
+      },
+      "required": [
+        "valid",
+        "topological_levels",
+        "eligible_requirement_count",
+        "covered_requirement_count",
+        "uncovered_requirement_count",
+        "supporting_task_limit"
+      ],
+      "title": "ProjectPlanValidationSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "project_plan_v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/ProjectPlanSource"
+    },
+    "plan_version": {
+      "minimum": 1,
+      "title": "Plan Version",
+      "type": "integer"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "validated",
+        "invalid",
+        "consumed",
+        "archived",
+        "stale"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "validation_summary": {
+      "$ref": "#/$defs/ProjectPlanValidationSummary"
+    },
+    "blocking_findings_count": {
+      "minimum": 0,
+      "title": "Blocking Findings Count",
+      "type": "integer"
+    },
+    "warning_count": {
+      "minimum": 0,
+      "title": "Warning Count",
+      "type": "integer"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "modules": {
+      "items": {
+        "$ref": "#/$defs/ProjectPlanModuleOutput"
+      },
+      "title": "Modules",
+      "type": "array"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/ProjectPlanTaskOutput"
+      },
+      "title": "Tasks",
+      "type": "array"
+    },
+    "dependencies": {
+      "items": {
+        "$ref": "#/$defs/ProjectPlanDependencyOutput"
+      },
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "deliverables": {
+      "items": {
+        "$ref": "#/$defs/ProjectPlanDeliverableOutput"
+      },
+      "title": "Deliverables",
+      "type": "array"
+    },
+    "acceptance_criteria": {
+      "items": {
+        "$ref": "#/$defs/ProjectPlanAcceptanceCriterionOutput"
+      },
+      "title": "Acceptance Criteria",
+      "type": "array"
+    },
+    "requirements": {
+      "items": {
+        "$ref": "#/$defs/ProjectPlanRequirementOutput"
+      },
+      "title": "Requirements",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/ProjectPlanFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "project_id",
+    "source",
+    "plan_version",
+    "status",
+    "validation_summary",
+    "blocking_findings_count",
+    "warning_count",
+    "created_at",
+    "updated_at",
+    "modules",
+    "tasks",
+    "dependencies",
+    "deliverables",
+    "acceptance_criteria",
+    "requirements",
+    "findings"
+  ],
+  "title": "ProjectPlan",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skillup.example/schemas/project_plan_v1.schema.json"
+}

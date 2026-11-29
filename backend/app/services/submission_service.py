@@ -17,6 +17,11 @@ from app.services.evaluation_service import (
 )
 from app.services.performance_service import refresh_simulation_progress
 from app.services.sql_execution_service import execute_task_sql
+from app.services.runtime_access import (
+    load_active_task_for_release,
+    require_active_published_project,
+    require_completed_prerequisites,
+)
 
 
 def _now() -> str:
@@ -24,58 +29,31 @@ def _now() -> str:
 
 
 def _require_active_project_with_blueprint(client, project_id: UUID) -> dict[str, Any]:
-    project_resp = (
-        client.table("projects")
-        .select("id, name, status")
-        .eq("id", str(project_id))
-        .eq("status", "active")
-        .maybe_single()
-        .execute()
+    return require_active_published_project(client, project_id)
+
+
+def _load_task(
+    client, project_id: UUID, task_id: UUID, release_id: str | None
+) -> dict[str, Any]:
+    return load_active_task_for_release(
+        client,
+        project_id=project_id,
+        task_id=task_id,
+        release_id=release_id,
     )
-    if not project_resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found or not yet published",
-        )
-
-    blueprint_resp = (
-        client.table("project_blueprints")
-        .select("id")
-        .eq("project_id", str(project_id))
-        .eq("status", "approved")
-        .limit(1)
-        .execute()
-    )
-    if not blueprint_resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Project does not have an approved blueprint",
-        )
-    return project_resp.data
 
 
-def _load_task(client, project_id: UUID, task_id: UUID) -> dict[str, Any]:
-    task_resp = (
-        client.table("tasks")
-        .select("id, project_id, module_id, title, description, instructions, task_type, difficulty, expected_outcome, reference_solution, status")
-        .eq("id", str(task_id))
-        .eq("project_id", str(project_id))
-        .eq("status", "active")
-        .maybe_single()
-        .execute()
-    )
-    if not task_resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Task not found in this project",
-        )
-    return task_resp.data
-
-
-def _load_simulation(client, learner_id: str, project_id: UUID, task_id: UUID) -> dict[str, Any]:
+def _load_simulation(
+    client,
+    learner_id: str,
+    project_id: UUID,
+    task_id: UUID,
+    *,
+    required: bool = True,
+) -> dict[str, Any] | None:
     simulation_resp = (
         client.table("simulations")
-        .select("id, learner_id, project_id, current_task_id, status")
+        .select("id, learner_id, project_id, current_task_id, release_id, status")
         .eq("learner_id", learner_id)
         .eq("project_id", str(project_id))
         .in_("status", ["active", "paused"])
@@ -84,6 +62,8 @@ def _load_simulation(client, learner_id: str, project_id: UUID, task_id: UUID) -
         .execute()
     )
     if not simulation_resp.data:
+        if not required:
+            return None
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Start this task before submitting work",
@@ -96,6 +76,24 @@ def _load_simulation(client, learner_id: str, project_id: UUID, task_id: UUID) -
             detail="Submit work for the task currently active in your simulation",
         )
     return simulation
+
+
+def _simulation_release_id(client, simulation: dict[str, Any], project: dict[str, Any]) -> str | None:
+    if simulation.get("release_id"):
+        return str(simulation["release_id"])
+    current_task_id = simulation.get("current_task_id")
+    if current_task_id:
+        task = (
+            client.table("tasks")
+            .select("release_id")
+            .eq("id", str(current_task_id))
+            .maybe_single()
+            .execute()
+        ).data
+        if task and task.get("release_id"):
+            return str(task["release_id"])
+    release_id = project.get("published_release_id")
+    return str(release_id) if release_id else None
 
 
 def _next_attempt(client, simulation_id: str, task_id: UUID) -> int:
@@ -257,12 +255,31 @@ def validate_task_work(
     project_id: UUID,
     task_id: UUID,
     payload: SubmissionCreate,
+    authenticated_client: Any | None = None,
 ) -> SubmissionResult:
-    client = get_supabase_client()
+    client = (
+        authenticated_client
+        if authenticated_client is not None
+        else get_supabase_client()
+    )
 
-    _require_active_project_with_blueprint(client, project_id)
-    task = _load_task(client, project_id, task_id)
-    _load_simulation(client, learner_id, project_id, task_id)
+    project = _require_active_project_with_blueprint(client, project_id)
+    simulation = _load_simulation(client, learner_id, project_id, task_id, required=False)
+    release_id = _simulation_release_id(client, simulation, project) if simulation else (
+        str(project["published_release_id"]) if project.get("published_release_id") else None
+    )
+    task = _load_task(client, project_id, task_id, release_id)
+    if not simulation:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Start this task before submitting work",
+        )
+    require_completed_prerequisites(
+        client,
+        learner_id=learner_id,
+        task_id=task_id,
+        release_id=release_id,
+    )
     content = _submission_content(payload)
 
     rubric = _load_rubric(client, task_id)
@@ -298,12 +315,31 @@ def submit_task_work(
     project_id: UUID,
     task_id: UUID,
     payload: SubmissionCreate,
+    authenticated_client: Any | None = None,
 ) -> SubmissionResult:
-    client = get_supabase_client()
+    client = (
+        authenticated_client
+        if authenticated_client is not None
+        else get_supabase_client()
+    )
 
-    _require_active_project_with_blueprint(client, project_id)
-    task = _load_task(client, project_id, task_id)
-    simulation = _load_simulation(client, learner_id, project_id, task_id)
+    project = _require_active_project_with_blueprint(client, project_id)
+    simulation = _load_simulation(client, learner_id, project_id, task_id, required=False)
+    release_id = _simulation_release_id(client, simulation, project) if simulation else (
+        str(project["published_release_id"]) if project.get("published_release_id") else None
+    )
+    task = _load_task(client, project_id, task_id, release_id)
+    if not simulation:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Start this task before submitting work",
+        )
+    require_completed_prerequisites(
+        client,
+        learner_id=learner_id,
+        task_id=task_id,
+        release_id=release_id,
+    )
     content = _submission_content(payload)
     next_attempt = _next_attempt(client, simulation["id"], task_id)
 
@@ -339,10 +375,15 @@ def submit_task_work(
         content=content,
     )
 
+    evaluation_client = (
+        get_supabase_client() if authenticated_client is not None else client
+    )
     deterministic_result = evaluate_deterministically(context)
     result = deterministic_result
-    evaluation_id = _insert_evaluation(client, submission["id"], deterministic_result)
-    _update_skill_evidence(client, learner_id, deterministic_result)
+    evaluation_id = _insert_evaluation(
+        evaluation_client, submission["id"], deterministic_result
+    )
+    _update_skill_evidence(evaluation_client, learner_id, deterministic_result)
 
     if deterministic_result.needs_semantic:
         result = evaluate_semantically(context)
@@ -350,8 +391,8 @@ def submit_task_work(
             result.checks = deterministic_result.checks
         if not result.evidence:
             result.evidence = deterministic_result.evidence
-        evaluation_id = _insert_evaluation(client, submission["id"], result)
-        _update_skill_evidence(client, learner_id, result)
+        evaluation_id = _insert_evaluation(evaluation_client, submission["id"], result)
+        _update_skill_evidence(evaluation_client, learner_id, result)
 
     try:
         refresh_simulation_progress(learner_id=learner_id, project_id=project_id)

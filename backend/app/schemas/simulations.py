@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SimulationContext(BaseModel):
@@ -24,3 +24,7 @@ class SimulationContext(BaseModel):
     status: str
     started_at: datetime
     activity_state: str
+    release_id: UUID | None = None
+    blueprint_version: int | None = None
+    required_outputs: list[str] = Field(default_factory=list)
+    acceptance_criteria: list[str] = Field(default_factory=list)

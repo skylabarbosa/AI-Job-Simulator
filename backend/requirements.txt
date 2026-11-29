@@ -4,3 +4,9 @@ supabase
 python-dotenv
 python-multipart
 httpx
+jsonschema>=4.18,<5
+pypdf
+python-docx
+openpyxl
+xlrd
+psycopg[binary]>=3.2,<4

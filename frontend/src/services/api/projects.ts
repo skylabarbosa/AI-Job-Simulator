@@ -1,4 +1,4 @@
-import { getApi, patchApi, postApi } from './client.ts'
+import { deleteApi, getApi, patchApi, postApi } from './client.ts'
 import type { LearnerProgressResponse } from './learner'
 
 export interface Project {
@@ -30,6 +30,11 @@ export interface LearnerProject {
   business_objective: string
   expected_outcome: string
   work_areas: Array<{ name: string; description: string }>
+  release_id?: string | null
+  blueprint_id?: string | null
+  blueprint_version?: number | null
+  blueprint_schema_version?: string | null
+  published_at?: string | null
 }
 
 export type LearnerProjectStatus = 'not_started' | 'in_progress' | 'completed'
@@ -81,6 +86,10 @@ export function updateProject(projectId: string, input: ProjectInput): Promise<P
 
 export function archiveProject(projectId: string): Promise<Project> {
   return postApi<Project>(`/projects/${projectId}/archive`)
+}
+
+export function deleteProject(projectId: string): Promise<void> {
+  return deleteApi(`/projects/${projectId}`)
 }
 
 export function publishProject(projectId: string): Promise<Project> {

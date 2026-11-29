@@ -38,6 +38,10 @@ class LLMProviderError(RuntimeError):
     pass
 
 
+class LLMTimeoutError(LLMProviderError):
+    pass
+
+
 class GeminiProvider:
     endpoint_template = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
@@ -45,15 +49,31 @@ class GeminiProvider:
         self.api_key = api_key
         self.model = model
 
-    def generate(self, prompt: str) -> LLMResponse:
+    @property
+    def provider_name(self) -> str:
+        return "gemini"
+
+    @property
+    def model_name(self) -> str:
+        return self.model
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        temperature: float = 0.2,
+        system_instruction: str | None = None,
+    ) -> LLMResponse:
         _reserve_request()
         payload: dict[str, Any] = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {
-                "temperature": 0.2,
+                "temperature": temperature,
                 "responseMimeType": "application/json",
             },
         }
+        if system_instruction:
+            payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
         try:
             response = httpx.post(
                 self.endpoint_template.format(model=self.model),
@@ -67,8 +87,10 @@ class GeminiProvider:
             if not isinstance(content, str) or not content.strip():
                 raise ValueError("The provider returned empty content")
             return LLMResponse(content=content, provider="gemini", model=self.model)
+        except httpx.TimeoutException as error:
+            raise LLMTimeoutError("The AI provider request timed out") from error
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
-            raise LLMProviderError("The AI provider did not return a usable blueprint") from error
+            raise LLMProviderError("The AI provider did not return usable content") from error
 
 
 def get_llm_provider() -> GeminiProvider:
@@ -85,5 +107,5 @@ def parse_json(content: str) -> dict[str, Any]:
     except json.JSONDecodeError as error:
         raise LLMProviderError("The AI provider returned invalid JSON") from error
     if not isinstance(parsed, dict):
-        raise LLMProviderError("The AI provider returned an invalid blueprint object")
+        raise LLMProviderError("The AI provider returned an invalid JSON object")
     return parsed

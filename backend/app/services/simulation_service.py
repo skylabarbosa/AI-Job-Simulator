@@ -11,12 +11,18 @@ always produce two distinct simulation records.
 Gemini/LLM calls: ZERO — this module never calls any LLM.
 """
 
+from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, status
 
 from app.db.client import get_supabase_client
 from app.schemas.simulations import SimulationContext
+from app.services.runtime_access import (
+    load_active_task_for_release,
+    require_active_published_project,
+    require_completed_prerequisites,
+)
 
 
 def _require_active_project_with_blueprint(client, project_id: UUID) -> dict:
@@ -24,94 +30,23 @@ def _require_active_project_with_blueprint(client, project_id: UUID) -> dict:
 
     Returns the project record on success; raises HTTPException otherwise.
     """
-    project_resp = (
-        client.table("projects")
-        .select("id, name, status, published_release_id")
-        .eq("id", str(project_id))
-        .eq("status", "active")
-        .maybe_single()
-        .execute()
-    )
-    if not project_resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found or not yet published",
-        )
-
-    blueprint_resp = (
-        client.table("project_blueprints")
-        .select("id")
-        .eq("project_id", str(project_id))
-        .eq("status", "approved")
-        .limit(1)
-        .execute()
-    )
-    if not blueprint_resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Project does not have an approved blueprint",
-        )
-
-    return project_resp.data
+    return require_active_published_project(client, project_id)
 
 
-def _require_task_in_project(client, task_id: UUID, project_id: UUID, project: dict) -> dict:
+def _require_task_in_project(
+    client, task_id: UUID, project_id: UUID, project: dict, release_id: str | None
+) -> dict:
     """Verify the task belongs to the project and is active.
 
     Also verifies the task belongs to a valid (active) module in that project.
     Returns the task record on success; raises HTTPException otherwise.
     """
-    task_resp = (
-        client.table("tasks")
-        .select("id, project_id, release_id, module_id, title, description, instructions, task_type, difficulty, expected_outcome, status")
-        .eq("id", str(task_id))
-        .eq("project_id", str(project_id))
-        .eq("status", "active")
-        .maybe_single()
-        .execute()
+    return load_active_task_for_release(
+        client,
+        project_id=project_id,
+        task_id=task_id,
+        release_id=release_id,
     )
-    if not task_resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Task not found in this project",
-        )
-
-    task = task_resp.data
-    published_release_id = project.get("published_release_id")
-    if published_release_id and str(task.get("release_id")) != str(published_release_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Task is not part of the published project release",
-        )
-    if not task.get("module_id"):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Task is not assigned to a work area",
-        )
-
-    # Verify the module belongs to this project and is active.
-    module_resp = (
-        client.table("modules")
-        .select("id, name, release_id")
-        .eq("id", str(task["module_id"]))
-        .eq("project_id", str(project_id))
-        .eq("status", "active")
-        .maybe_single()
-        .execute()
-    )
-    if not module_resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Task work area is not active in this project",
-        )
-    if published_release_id and str(module_resp.data.get("release_id")) != str(published_release_id):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Task work area is not part of the published project release",
-        )
-
-    task["module_name"] = module_resp.data["name"]
-    return task
 
 
 def _build_context(
@@ -138,6 +73,10 @@ def _build_context(
         status=simulation["status"],
         started_at=simulation["started_at"],
         activity_state=activity_state,
+        release_id=task.get("release_id"),
+        blueprint_version=task.get("blueprint_version"),
+        required_outputs=task.get("required_outputs", []),
+        acceptance_criteria=task.get("acceptance_criteria", []),
     )
 
 
@@ -146,6 +85,7 @@ def start_or_resume_simulation(
     learner_id: str,
     project_id: UUID,
     task_id: UUID,
+    authenticated_client: Any | None = None,
 ) -> SimulationContext:
     """Start a new simulation or resume the existing active one for this learner+project.
 
@@ -163,18 +103,19 @@ def start_or_resume_simulation(
 
     Gemini/LLM calls: ZERO.
     """
-    client = get_supabase_client()
+    client = (
+        authenticated_client
+        if authenticated_client is not None
+        else get_supabase_client()
+    )
 
-    # 1. Verify project is published and has an approved blueprint.
+    # 1. Verify the current runtime release and preserve an active simulation's release.
     project = _require_active_project_with_blueprint(client, project_id)
 
-    # 2. Verify the task is active and belongs to this project's active module.
-    task = _require_task_in_project(client, task_id, project_id, project)
-
-    # 3. Find an existing active/resumable simulation for this learner+project.
+    # 2. Find an existing active/resumable simulation for this learner+project.
     existing_resp = (
         client.table("simulations")
-        .select("id, learner_id, project_id, status, started_at")
+        .select("id, learner_id, project_id, current_task_id, release_id, status, started_at")
         .eq("learner_id", learner_id)
         .eq("project_id", str(project_id))
         .in_("status", ["active", "paused"])
@@ -183,17 +124,51 @@ def start_or_resume_simulation(
         .execute()
     )
 
-    if existing_resp.data:
+    simulation_record = existing_resp.data[0] if existing_resp.data else None
+    target_release_id = (
+        str(simulation_record["release_id"])
+        if simulation_record and simulation_record.get("release_id")
+        else None
+    )
+    if simulation_record and not target_release_id and simulation_record.get("current_task_id"):
+        previous_task = (
+            client.table("tasks")
+            .select("release_id")
+            .eq("id", str(simulation_record["current_task_id"]))
+            .maybe_single()
+            .execute()
+        ).data
+        if previous_task and previous_task.get("release_id"):
+            target_release_id = str(previous_task["release_id"])
+    if not target_release_id and project.get("published_release_id"):
+        target_release_id = str(project["published_release_id"])
+
+    # 3. Load a task only from the release locked to this simulation.
+    task = _require_task_in_project(client, task_id, project_id, project, target_release_id)
+    if target_release_id and project.get("blueprint_version") is not None:
+        task["blueprint_version"] = project["blueprint_version"]
+    require_completed_prerequisites(
+        client,
+        learner_id=learner_id,
+        task_id=task_id,
+        release_id=target_release_id,
+    )
+
+    # 4. Resume the release already pinned to the simulation.
+    if simulation_record:
         # Resume: update current_task_id to the newly requested task.
-        sim = existing_resp.data[0]
         update_resp = (
             client.table("simulations")
-            .update({"current_task_id": str(task_id), "status": "active"})
-            .eq("id", sim["id"])
+            .update({
+                "current_task_id": str(task_id),
+                "status": "active",
+                "release_id": target_release_id,
+            })
+            .eq("id", simulation_record["id"])
             .eq("learner_id", learner_id)
             .execute()
         )
-        row = update_resp.data[0] if update_resp.data else sim
+        row = update_resp.data[0] if update_resp.data else simulation_record
         return _build_context(
             simulation=row,
             project=project,
@@ -202,7 +177,7 @@ def start_or_resume_simulation(
             activity_state="resumed",
         )
 
-    # 4. No resumable simulation — create a new one.
+    # 5. No resumable simulation — create one pinned to the current release.
     try:
         insert_resp = (
             client.table("simulations")
@@ -211,6 +186,7 @@ def start_or_resume_simulation(
                     "learner_id": learner_id,
                     "project_id": str(project_id),
                     "current_task_id": str(task_id),
+                    "release_id": target_release_id,
                     "status": "active",
                 }
             )

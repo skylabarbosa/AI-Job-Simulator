@@ -7,8 +7,13 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from fastapi import HTTPException
 
-from app.core.auth import get_current_profile
-from app.schemas.auth import UserProfile
+from app.core.auth import (
+    AuthenticatedSupabaseContext,
+    get_authenticated_supabase_context,
+    get_current_profile,
+    get_current_user,
+)
+from app.schemas.auth import AuthenticatedUser, UserProfile
 from app.api.routes.projects import list_project_tasks
 from main import create_app
 
@@ -68,6 +73,11 @@ class FakeQuery:
         self.data = [record for record in self.data if str(record.get(field)) == str(value)]
         return self
 
+    def in_(self, field, values):
+        expected = {str(value) for value in values}
+        self.data = [record for record in self.data if str(record.get(field)) in expected]
+        return self
+
     def order(self, field, desc=False):
         self.data.sort(key=lambda record: record.get(field, 0), reverse=desc)
         return self
@@ -75,6 +85,13 @@ class FakeQuery:
     def maybe_single(self):
         self._single = True
         self.data = self.data[:1]
+        return self
+
+    def is_(self, field, value):
+        if value == "null":
+            self.data = [record for record in self.data if record.get(field) is None]
+        else:
+            self.data = [record for record in self.data if record.get(field) == value]
         return self
 
     def execute(self):
@@ -131,8 +148,15 @@ class TaskDiscoveryTests(unittest.TestCase):
 
     def _api_client(self, records=None, profile=None):
         app = create_app()
-        app.dependency_overrides[get_current_profile] = lambda: profile or self.learner_profile
-        return TestClient(app), FakeClient(records or self.records)
+        active_profile = profile or self.learner_profile
+        user = AuthenticatedUser(id=active_profile.id, email=active_profile.email)
+        client = FakeClient(records or self.records)
+        app.dependency_overrides[get_current_profile] = lambda: active_profile
+        app.dependency_overrides[get_current_user] = lambda: user
+        app.dependency_overrides[get_authenticated_supabase_context] = lambda: (
+            AuthenticatedSupabaseContext(user=user, client=client)
+        )
+        return TestClient(app), client
 
     @patch("app.api.routes.projects.get_supabase_client")
     def test_valid_module_slug_returns_only_that_modules_tasks(self, get_client):
@@ -244,9 +268,12 @@ class TaskDiscoveryTests(unittest.TestCase):
     def test_business_owner_can_list_own_project_tasks(self, get_client):
         owner = UserProfile(id=str(uuid4()), email="owner@example.com", role="business")
         records = {**self.records, "projects": [project_record(self.project_id, owner_id=owner.id)]}
-        get_client.return_value = FakeClient(records)
+        client = FakeClient(records)
+        user = AuthenticatedUser(id=owner.id, email=owner.email)
+        context = AuthenticatedSupabaseContext(user=user, client=client)
+        get_client.return_value = client
 
-        tasks = list_project_tasks(self.project_id, None, owner)
+        tasks = list_project_tasks(self.project_id, None, context, owner)
 
         self.assertEqual(len(tasks), 2)
 
@@ -254,12 +281,15 @@ class TaskDiscoveryTests(unittest.TestCase):
     def test_business_owner_cannot_list_another_users_project_tasks(self, get_client):
         owner = UserProfile(id=str(uuid4()), email="owner@example.com", role="business")
         records = {**self.records, "projects": [project_record(self.project_id, owner_id=str(uuid4()))]}
-        get_client.return_value = FakeClient(records)
+        client = FakeClient(records)
+        user = AuthenticatedUser(id=owner.id, email=owner.email)
+        context = AuthenticatedSupabaseContext(user=user, client=client)
+        get_client.return_value = client
 
-        with self.assertRaises(HTTPException) as context:
-            list_project_tasks(self.project_id, None, owner)
+        with self.assertRaises(HTTPException) as error:
+            list_project_tasks(self.project_id, None, context, owner)
 
-        self.assertEqual(context.exception.status_code, 404)
+        self.assertEqual(error.exception.status_code, 404)
 
 
 if __name__ == "__main__":

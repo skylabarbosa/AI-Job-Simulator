@@ -24,6 +24,7 @@ import {
   hintForTask,
   resolveWorkspacePresentation,
 } from './adaptiveWorkspacePresentation'
+import { LearnerClientAgentPanel } from '../components/LearnerClientAgentPanel'
 
 export interface TaskDetail {
   id: string
@@ -308,7 +309,12 @@ export function LearnerStartedTaskWorkspacePage() {
   const isSqlTask = taskPresentation.editorMode === 'sql'
   const canRun = work.trim().length > 0 && !checking && !submitting
   const presentation = resolveWorkspacePresentation(simulation, adaptiveDecision)
-  const hasTaskRequirements = Boolean(simulation.task_instructions || simulation.task_expected_outcome)
+  const hasTaskRequirements = Boolean(
+    simulation.task_instructions
+    || simulation.task_expected_outcome
+    || simulation.required_outputs?.length
+    || simulation.acceptance_criteria?.length,
+  )
 
   const handleRunCheck = async () => {
     if (!canRun) return
@@ -397,7 +403,10 @@ export function LearnerStartedTaskWorkspacePage() {
             <p className="auth-eyebrow">{simulation.module_name}</p>
             <h1 id="active-task-title">{simulation.task_title}</h1>
           </div>
-          <p className="workspace-task-counter">Current task · {simulation.module_name}</p>
+          <p className="workspace-task-counter">
+            Current task · {simulation.module_name}
+            {simulation.blueprint_version ? ` · Release v${simulation.blueprint_version}` : ''}
+          </p>
         </div>
 
         {simulation.task_description && <p>{simulation.task_description}</p>}
@@ -410,6 +419,18 @@ export function LearnerStartedTaskWorkspacePage() {
               <div className="task-requirements">
                 <h3>Requirements</h3>
                 <p><Check aria-hidden="true" /> {simulation.task_expected_outcome}</p>
+              </div>
+            )}
+            {simulation.required_outputs && simulation.required_outputs.length > 0 && (
+              <div className="task-requirements">
+                <h3>Required outputs</h3>
+                <ul>{simulation.required_outputs.map((output) => <li key={output}>{output}</li>)}</ul>
+              </div>
+            )}
+            {simulation.acceptance_criteria && simulation.acceptance_criteria.length > 0 && (
+              <div className="task-requirements">
+                <h3>Acceptance criteria</h3>
+                <ul>{simulation.acceptance_criteria.map((criterion) => <li key={criterion}>{criterion}</li>)}</ul>
               </div>
             )}
           </article>
@@ -649,6 +670,15 @@ export function LearnerStartedTaskWorkspacePage() {
             )}
           </aside>
         </div>
+
+        <LearnerClientAgentPanel
+          projectId={simulation.project_id}
+          taskId={simulation.task_id}
+          releaseId={simulation.release_id ?? null}
+          projectName={simulation.project_name}
+          taskTitle={simulation.task_title}
+          blueprintVersion={simulation.blueprint_version ?? null}
+        />
 
         <div className="workspace-submit-row">
           <Button onClick={() => void handleSubmit()} disabled={!canSubmit} aria-busy={submitting} className="submit-task-action">

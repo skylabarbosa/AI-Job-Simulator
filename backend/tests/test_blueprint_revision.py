@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 
 from app.api.routes.projects import list_available_projects
-from app.core.auth import AuthenticatedUser
+from app.core.auth import AuthenticatedSupabaseContext, AuthenticatedUser
 from app.schemas.auth import UserProfile
 from app.schemas.blueprints import (
     BlueprintReviseRequest,
@@ -372,6 +372,122 @@ class BlueprintRevisionTests(unittest.TestCase):
             "datasets": [dict(self.dataset)],
         })
 
+    def published_overview_fixture(
+        self,
+        *,
+        blueprints=None,
+        release_blueprint_id=None,
+        include_release=True,
+        project_status="active",
+    ):
+        release_id = str(uuid4())
+        project = {
+            **self.project,
+            "status": project_status,
+            "published_release_id": release_id,
+        }
+        releases = []
+        if include_release:
+            releases.append({
+                "id": release_id,
+                "project_id": str(self.project_id),
+                "blueprint_id": release_blueprint_id or self.v2_blueprint_id,
+                "status": "published",
+            })
+        db = FakeSupabaseClient({
+            "project_blueprints": [dict(bp) for bp in (blueprints if blueprints is not None else [self.v2_blueprint])],
+            "project_releases": releases,
+        })
+        return project, db
+
+    @patch("app.services.blueprint_service.get_supabase_client")
+    @patch("app.services.blueprint_service._get_project")
+    def test_published_overview_returns_blueprint_for_exact_project(self, get_project, get_client):
+        project, db = self.published_overview_fixture()
+        get_project.return_value = project
+        get_client.return_value = db
+
+        overview = get_approved_overview(self.project_id, self.learner_user, self.learner_profile)
+
+        self.assertEqual(overview.project_id, self.project_id)
+        self.assertEqual(overview.blueprint_id, UUID(self.v2_blueprint_id))
+        self.assertEqual(overview.project_summary, "Employee Performance Analysis v2.")
+
+    @patch("app.services.blueprint_service.get_supabase_client")
+    @patch("app.services.blueprint_service._get_project")
+    def test_published_overview_rejects_cross_project_blueprint(self, get_project, get_client):
+        other_project_id = str(uuid4())
+        other_project_blueprint = {
+            **self.v2_blueprint,
+            "project_id": other_project_id,
+            "blueprint_json": {
+                **sample_v2_blueprint_json(),
+                "project_summary": "Another project's confidential blueprint.",
+            },
+        }
+        project, db = self.published_overview_fixture(blueprints=[other_project_blueprint])
+        get_project.return_value = project
+        get_client.return_value = db
+
+        with self.assertRaises(HTTPException) as error:
+            get_approved_overview(self.project_id, self.learner_user, self.learner_profile)
+
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertNotIn("confidential blueprint", str(error.exception.detail))
+
+    @patch("app.services.blueprint_service.get_supabase_client")
+    @patch("app.services.blueprint_service._get_project")
+    def test_published_overview_rejects_nonexistent_blueprint(self, get_project, get_client):
+        project, db = self.published_overview_fixture(
+            blueprints=[],
+            release_blueprint_id=str(uuid4()),
+        )
+        get_project.return_value = project
+        get_client.return_value = db
+
+        with self.assertRaises(HTTPException) as error:
+            get_approved_overview(self.project_id, self.learner_user, self.learner_profile)
+
+        self.assertEqual(error.exception.status_code, 404)
+
+    @patch("app.services.blueprint_service.get_supabase_client")
+    @patch("app.services.blueprint_service._get_project")
+    def test_published_overview_rejects_non_approved_blueprint(self, get_project, get_client):
+        draft_blueprint = {**self.v2_blueprint, "status": "draft"}
+        project, db = self.published_overview_fixture(blueprints=[draft_blueprint])
+        get_project.return_value = project
+        get_client.return_value = db
+
+        with self.assertRaises(HTTPException) as error:
+            get_approved_overview(self.project_id, self.learner_user, self.learner_profile)
+
+        self.assertEqual(error.exception.status_code, 404)
+
+    @patch("app.services.blueprint_service.get_supabase_client")
+    @patch("app.services.blueprint_service._get_project")
+    def test_published_overview_rejects_nonexistent_release(self, get_project, get_client):
+        project, db = self.published_overview_fixture(include_release=False)
+        get_project.return_value = project
+        get_client.return_value = db
+
+        with self.assertRaises(HTTPException) as error:
+            get_approved_overview(self.project_id, self.learner_user, self.learner_profile)
+
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(error.exception.detail, "Published project release not found")
+
+    @patch("app.services.blueprint_service.get_supabase_client")
+    @patch("app.services.blueprint_service._get_project")
+    def test_learner_cannot_get_overview_for_inactive_project(self, get_project, get_client):
+        project, db = self.published_overview_fixture(project_status="draft")
+        get_project.return_value = project
+        get_client.return_value = db
+
+        with self.assertRaises(HTTPException) as error:
+            get_approved_overview(self.project_id, self.learner_user, self.learner_profile)
+
+        self.assertEqual(error.exception.status_code, 404)
+
     # Test 1: Version 2 remains unchanged after revision
     @patch("app.services.blueprint_service.get_supabase_client")
     @patch("app.services.blueprint_service._get_project")
@@ -457,8 +573,7 @@ class BlueprintRevisionTests(unittest.TestCase):
     # Test 5: Draft V3 is not learner-visible
     @patch("app.services.blueprint_service.get_supabase_client")
     @patch("app.services.blueprint_service._get_project")
-    @patch("app.api.routes.projects.get_supabase_client")
-    def test_5_draft_v3_not_learner_visible(self, route_client, service_project, service_client):
+    def test_5_draft_v3_not_learner_visible(self, service_project, service_client):
         v3_draft = {
             "id": str(uuid4()),
             "project_id": str(self.project_id),
@@ -472,7 +587,6 @@ class BlueprintRevisionTests(unittest.TestCase):
         db = self.client(blueprints=[self.v2_blueprint, v3_draft])
         service_project.return_value = self.project
         service_client.return_value = db
-        route_client.return_value = db
 
         # Learner overview sees approved Version 2, NOT draft Version 3
         overview = get_approved_overview(self.project_id, self.learner_user, self.learner_profile)
@@ -483,7 +597,32 @@ class BlueprintRevisionTests(unittest.TestCase):
         ])
 
         # Learner available projects list also only projects approved version 2
-        available = list_available_projects(self.learner_profile)
+        runtime_project = {
+            "id": str(self.project_id),
+            "name": self.project["name"],
+            "slug": self.project["slug"],
+            "release_id": str(uuid4()),
+            "blueprint_id": self.v2_blueprint_id,
+            "blueprint_version": 2,
+            "schema_version": "legacy_project_blueprint",
+            "legacy_blueprint": self.v2_blueprint["blueprint_json"],
+        }
+
+        class RuntimeQuery:
+            def execute(self):
+                return SimpleNamespace(data=[runtime_project])
+
+        class RuntimeClient:
+            def rpc(self, function_name):
+                if function_name != "list_learner_published_runtime_projects":
+                    raise AssertionError(f"Unexpected runtime RPC: {function_name}")
+                return RuntimeQuery()
+
+        context = AuthenticatedSupabaseContext(
+            user=self.learner_user,
+            client=RuntimeClient(),
+        )
+        available = list_available_projects(context, self.learner_profile)
         self.assertEqual(len(available), 1)
         self.assertEqual([wa.name for wa in available[0].work_areas], [
             "Dataset Preparation and Inspection",

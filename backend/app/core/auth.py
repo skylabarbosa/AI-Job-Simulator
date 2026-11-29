@@ -1,15 +1,24 @@
 from collections.abc import Callable
+from collections.abc import Generator
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from supabase import Client
 
 from app.core.config import settings
-from app.db.client import get_supabase_client
+from app.db.client import create_authenticated_supabase_client, get_supabase_client
 from app.schemas.auth import AppRole, AuthContext, AuthenticatedUser, UserProfile
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+@dataclass(frozen=True)
+class AuthenticatedSupabaseContext:
+    user: AuthenticatedUser
+    client: Client
 
 
 def _auth_error() -> HTTPException:
@@ -41,6 +50,22 @@ def get_current_user(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Authentication service is not configured",
         ) from error
+
+
+def get_authenticated_supabase_context(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> Generator[AuthenticatedSupabaseContext, None, None]:
+    if credentials is None:
+        raise _auth_error()
+
+    client = create_authenticated_supabase_client(credentials.credentials)
+    try:
+        yield AuthenticatedSupabaseContext(user=current_user, client=client)
+    finally:
+        http_client = client.options.httpx_client
+        if http_client is not None:
+            http_client.close()
 
 
 def get_current_profile(

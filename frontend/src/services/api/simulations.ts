@@ -16,6 +16,10 @@ export interface SimulationContext {
   status: 'active' | 'paused' | 'completed' | 'abandoned'
   started_at: string
   activity_state: 'started' | 'resumed'
+  release_id?: string | null
+  blueprint_version?: number | null
+  required_outputs?: string[]
+  acceptance_criteria?: string[]
 }
 
 /**

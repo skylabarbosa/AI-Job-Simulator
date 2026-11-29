@@ -1,8 +1,13 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.core.auth import get_current_profile, get_current_user
+from app.core.auth import (
+    AuthenticatedSupabaseContext,
+    get_authenticated_supabase_context,
+    get_current_profile,
+    get_current_user,
+)
 from app.schemas.auth import AuthenticatedUser, UserProfile
 from app.schemas.blueprints import (
     BlueprintApproval,
@@ -21,6 +26,7 @@ from app.services.blueprint_service import (
     update_blueprint_draft,
 )
 from app.services.materialization_service import materialize_project
+from app.services.blueprint_review_service import get_learner_published_runtime_overview
 
 
 router = APIRouter(prefix="/projects/{project_id}/blueprint", tags=["blueprints"])
@@ -48,10 +54,38 @@ def get_project_blueprint(
 @router.get("/overview", response_model=BlueprintOverview)
 def get_project_blueprint_overview(
     project_id: UUID,
+    context: AuthenticatedSupabaseContext = Depends(get_authenticated_supabase_context),
     user: AuthenticatedUser = Depends(get_current_user),
     profile: UserProfile = Depends(get_current_profile),
 ) -> BlueprintOverview:
-    return get_approved_overview(project_id, user, profile)
+    if profile.role == "learner":
+        try:
+            return get_learner_published_runtime_overview(context.client, project_id=project_id)
+        except HTTPException as error:
+            if error.status_code != 404:
+                raise
+            project = (
+                context.client.table("projects")
+                .select("id, published_release_id")
+                .eq("id", str(project_id))
+                .eq("status", "active")
+                .maybe_single()
+                .execute()
+            ).data
+            if not project or not project.get("published_release_id"):
+                raise
+            legacy_release = (
+                context.client.table("project_releases")
+                .select("id, blueprint_id, source_blueprint_version_id, status")
+                .eq("id", project["published_release_id"])
+                .eq("project_id", str(project_id))
+                .eq("status", "published")
+                .maybe_single()
+                .execute()
+            ).data
+            if not legacy_release or not legacy_release.get("blueprint_id") or legacy_release.get("source_blueprint_version_id"):
+                raise
+    return get_approved_overview(project_id, user, profile, client=context.client)
 
 
 @router.post("/revise", response_model=BlueprintRecord)

@@ -60,7 +60,6 @@ create table public.modules (
   unique (project_id, slug),
   unique (id, project_id)
 );
-
 create table public.competencies (
   id uuid primary key default gen_random_uuid(),
   module_id uuid not null references public.modules(id) on delete cascade,

@@ -6,8 +6,8 @@ if (import.meta.env?.PROD && !configuredApiBaseUrl) {
   throw new Error('VITE_API_BASE_URL is required for the production frontend.')
 }
 
-const apiBaseUrl = configuredApiBaseUrl || 'http://localhost:8000/api'
 const isDev = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV)
+const apiBaseUrl = configuredApiBaseUrl || (isDev ? '/api' : 'http://localhost:8000/api')
 const requestTimeoutMs = 30_000
 
 export interface ApiErrorOptions {
@@ -58,7 +58,7 @@ async function revalidateSession(): Promise<void> {
   }
 }
 
-async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestApi<T>(path: string, init?: RequestInit, timeoutMs = requestTimeoutMs): Promise<T> {
   const headers = new Headers(init?.headers)
   if (init?.body && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json')
@@ -76,7 +76,7 @@ async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const controller = new AbortController()
-  const timeoutId = window.setTimeout(() => controller.abort(), requestTimeoutMs)
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
@@ -95,11 +95,12 @@ async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
       throw new ApiError(message, { status: response.status, detail })
     }
 
+    if (response.status === 204) return undefined as T
     return response.json() as Promise<T>
   } catch (error) {
     if (error instanceof ApiError) throw error
     const message = error instanceof DOMException && error.name === 'AbortError'
-      ? `API request timed out after ${requestTimeoutMs / 1000} seconds`
+      ? `API request timed out after ${timeoutMs / 1000} seconds`
       : error instanceof Error ? error.message : 'Network request failed'
     if (isDev) {
       console.error(`[API Network Error] ${init?.method ?? 'GET'} ${apiBaseUrl}${path}:`, message)
@@ -114,12 +115,20 @@ export function getApi<T>(path: string): Promise<T> {
   return requestApi<T>(path)
 }
 
-export function postApi<T>(path: string, body?: unknown): Promise<T> {
-  return requestApi<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+export function postApi<T>(path: string, body?: unknown, timeoutMs = requestTimeoutMs): Promise<T> {
+  return requestApi<T>(
+    path,
+    { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) },
+    timeoutMs,
+  )
 }
 
 export function patchApi<T>(path: string, body: unknown): Promise<T> {
   return requestApi<T>(path, { method: 'PATCH', body: JSON.stringify(body) })
+}
+
+export function putApi<T>(path: string, body: unknown): Promise<T> {
+  return requestApi<T>(path, { method: 'PUT', body: JSON.stringify(body) })
 }
 
 export function postFileApi<T>(path: string, file: File): Promise<T> {

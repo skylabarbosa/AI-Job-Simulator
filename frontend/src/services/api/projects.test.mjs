@@ -1,7 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { withLearnerProgress } from './projects.ts'
+import { setCachedSession } from '../authSession.ts'
+import { deleteProject, withLearnerProgress } from './projects.ts'
+
+const originalFetch = globalThis.fetch
+const originalWindow = globalThis.window
+
+test.beforeEach(() => {
+  setCachedSession({ access_token: 'test-access-token' })
+  globalThis.window = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout }
+})
+
+test.afterEach(() => {
+  setCachedSession(null)
+  globalThis.fetch = originalFetch
+  if (originalWindow === undefined) delete globalThis.window
+  else globalThis.window = originalWindow
+})
 
 test('withLearnerProgress derives available, in-progress, and completed project states', () => {
   const projects = [
@@ -26,4 +42,18 @@ test('withLearnerProgress derives available, in-progress, and completed project 
     completed_tasks: 0,
     total_tasks: 4,
   })
+})
+
+test('deleteProject sends the draft deletion request and accepts a 204 response', async () => {
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return { ok: true, status: 204 }
+  }
+
+  await deleteProject('project-1')
+
+  assert.equal(calls[0].url, 'http://localhost:8000/api/projects/project-1')
+  assert.equal(calls[0].init.method, 'DELETE')
+  assert.equal(calls[0].init.headers.get('Authorization'), 'Bearer test-access-token')
 })

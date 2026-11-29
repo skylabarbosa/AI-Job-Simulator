@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
+import { ArrowRight, Check, ChevronRight, Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
 
 import { Button } from '../components/ui/button'
 import { type AppRole } from '../auth/context'
@@ -16,7 +16,7 @@ const roleJourney: Record<SignupRole, { heading: string; steps: string[] }> = {
   },
   business: {
     heading: 'Your project flow',
-    steps: ['Pick a project', 'Do real tasks', 'Build skills'],
+    steps: ['Post a project', 'Review work', 'Find talent'],
   },
 }
 
@@ -53,9 +53,11 @@ export function SignupPage() {
   if (confirmationRequired) {
     return (
       <main className="su-shell">
+        <div className="su-shell__leaves su-shell__leaves--tr" aria-hidden="true" />
+        <div className="su-shell__leaves su-shell__leaves--bl" aria-hidden="true" />
+        <div className="su-shell__wave-br" aria-hidden="true" />
         <AuthBrandPanel />
         <section className="su-form-panel" aria-labelledby="confirm-title">
-          <div className="su-form-panel__leaf" aria-hidden="true" />
           <div className="su-form-panel__inner">
             <Link to="/" className="su-form__logo-link" aria-label="SkillUp home">
               <img src="/assets/brand/skillup-logo.png" alt="SkillUp" className="su-form__logo" />
@@ -69,13 +71,17 @@ export function SignupPage() {
     )
   }
 
+  const passwordLongEnough = password.length >= 8
+
   return (
     <main className="su-shell su-shell--signup">
+      <div className="su-shell__leaves su-shell__leaves--tr" aria-hidden="true" />
+      <div className="su-shell__leaves su-shell__leaves--bl" aria-hidden="true" />
+      <div className="su-shell__wave-br" aria-hidden="true" />
+
       <AuthBrandPanel />
 
       <section className="su-form-panel su-form-panel--signup" aria-labelledby="signup-title">
-        <div className="su-form-panel__leaf" aria-hidden="true" />
-
         <div className="su-form-panel__inner">
           <Link to="/" className="su-form__logo-link" aria-label="SkillUp home">
             <img src="/assets/brand/skillup-logo.png" alt="SkillUp" className="su-form__logo" />
@@ -86,14 +92,19 @@ export function SignupPage() {
           <RoleSelector value={role} onChange={setRole} signup />
 
           {/* Journey steps box */}
-          <aside className="su-journey" aria-live="polite">
-            <p className="su-journey__eyebrow">After you join</p>
-            <strong className="su-journey__heading">{journey.heading}</strong>
+          <aside className={`su-journey su-journey--${role}`} aria-live="polite">
+            <div className="su-journey__header">
+              <strong className="su-journey__heading">{journey.heading}</strong>
+              <span className="su-journey__eyebrow">After you join</span>
+            </div>
             <ol className="su-journey__steps">
               {journey.steps.map((step, i) => (
                 <li key={step} className="su-journey__step">
                   <span className="su-journey__num">{i + 1}</span>
-                  {step}
+                  <span className="su-journey__label">{step}</span>
+                  {i < journey.steps.length - 1 && (
+                    <ChevronRight className="su-journey__arrow" size={12} aria-hidden="true" />
+                  )}
                 </li>
               ))}
             </ol>
@@ -117,7 +128,9 @@ export function SignupPage() {
             </div>
 
             <div className="su-field">
-              <label htmlFor="signup-email" className="su-field__label">Email address</label>
+              <label htmlFor="signup-email" className="su-field__label">
+                {role === 'business' ? 'Work email' : 'Email address'}
+              </label>
               <div className="su-field__wrap">
                 <Mail className="su-field__icon" size={15} />
                 <input
@@ -158,13 +171,23 @@ export function SignupPage() {
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
-              <span id="signup-pw-hint" className="su-field__hint">At least 8 characters.</span>
+              <span
+                id="signup-pw-hint"
+                className={`su-field__hint${passwordLongEnough ? ' su-field__hint--met' : ''}`}
+              >
+                {passwordLongEnough && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+                <span>
+                  {passwordLongEnough
+                    ? 'At least 8 characters — looks good'
+                    : 'At least 8 characters.'}
+                </span>
+              </span>
             </div>
 
             {formError && <p className="su-error" role="alert">{formError}</p>}
 
             <Button className="su-submit" type="submit" disabled={submitting}>
-              {submitting ? 'Creating account…' : <> Create account <ArrowRight size={16} /> </>}
+              {submitting ? 'Creating account…' : <>Create account <ArrowRight size={16} /></>}
             </Button>
           </form>
 

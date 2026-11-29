@@ -1,0 +1,1107 @@
+{
+  "$defs": {
+    "BlueprintAcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Task Id"
+        },
+        "deliverable_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Deliverable Id"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "validation_metadata": {
+          "title": "Validation Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "task_id",
+        "deliverable_id",
+        "validation_metadata"
+      ],
+      "title": "BlueprintAcceptanceCriterion",
+      "type": "object"
+    },
+    "BlueprintClientResource": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "file_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Name"
+        },
+        "file_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Type"
+        },
+        "file_size": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Size"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        }
+      },
+      "title": "BlueprintClientResource",
+      "type": "object"
+    },
+    "BlueprintConstraintsAndAssumptions": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints": {
+          "items": {
+            "$ref": "#/$defs/BlueprintSourceItem"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "assumptions_missing": {
+          "title": "Assumptions Missing",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "constraints",
+        "assumptions",
+        "assumptions_missing"
+      ],
+      "title": "BlueprintConstraintsAndAssumptions",
+      "type": "object"
+    },
+    "BlueprintDeliverable": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "format_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Format Type"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "task_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Task Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "format_type",
+        "requirement_ids",
+        "task_ids"
+      ],
+      "title": "BlueprintDeliverable",
+      "type": "object"
+    },
+    "BlueprintDependency": {
+      "additionalProperties": false,
+      "properties": {
+        "source_task_id": {
+          "format": "uuid",
+          "title": "Source Task Id",
+          "type": "string"
+        },
+        "prerequisite_task_id": {
+          "format": "uuid",
+          "title": "Prerequisite Task Id",
+          "type": "string"
+        },
+        "dependency_type": {
+          "enum": [
+            "finish_to_start",
+            "start_to_start"
+          ],
+          "title": "Dependency Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_task_id",
+        "prerequisite_task_id",
+        "dependency_type"
+      ],
+      "title": "BlueprintDependency",
+      "type": "object"
+    },
+    "BlueprintModule": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "objective": {
+          "title": "Objective",
+          "type": "string"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "expected_outputs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Outputs",
+          "type": "array"
+        },
+        "position": {
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "objective",
+        "requirement_ids",
+        "expected_outputs",
+        "position"
+      ],
+      "title": "BlueprintModule",
+      "type": "object"
+    },
+    "BlueprintOverview": {
+      "additionalProperties": false,
+      "properties": {
+        "business_problem": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlueprintSourceItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlueprintSourceItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "challenges": {
+          "items": {
+            "$ref": "#/$defs/BlueprintSourceItem"
+          },
+          "title": "Challenges",
+          "type": "array"
+        },
+        "intended_outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlueprintSourceItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "objectives": {
+          "items": {
+            "$ref": "#/$defs/BlueprintSourceItem"
+          },
+          "title": "Objectives",
+          "type": "array"
+        },
+        "expected_outcomes": {
+          "items": {
+            "$ref": "#/$defs/BlueprintSourceItem"
+          },
+          "title": "Expected Outcomes",
+          "type": "array"
+        },
+        "success_criteria": {
+          "items": {
+            "$ref": "#/$defs/BlueprintSourceItem"
+          },
+          "title": "Success Criteria",
+          "type": "array"
+        },
+        "stakeholders_and_users": {
+          "items": {
+            "$ref": "#/$defs/BlueprintSourceItem"
+          },
+          "title": "Stakeholders And Users",
+          "type": "array"
+        },
+        "original_submission": {
+          "title": "Original Submission",
+          "type": "object"
+        },
+        "missing_information": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Information",
+          "type": "array"
+        }
+      },
+      "required": [
+        "business_problem",
+        "background",
+        "challenges",
+        "intended_outcome",
+        "objectives",
+        "expected_outcomes",
+        "success_criteria",
+        "stakeholders_and_users",
+        "original_submission",
+        "missing_information"
+      ],
+      "title": "BlueprintOverview",
+      "type": "object"
+    },
+    "BlueprintProjectIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "BlueprintProjectIdentity",
+      "type": "object"
+    },
+    "BlueprintRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "client_stated",
+            "document_extracted",
+            "ai_inferred",
+            "client_clarification"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "extraction_status": {
+          "enum": [
+            "extracted",
+            "needs_analysis"
+          ],
+          "title": "Extraction Status",
+          "type": "string"
+        },
+        "source_references": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source References",
+          "type": "array"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "eligibility_reason": {
+          "title": "Eligibility Reason",
+          "type": "string"
+        },
+        "coverage_status": {
+          "enum": [
+            "covered",
+            "uncovered",
+            "excluded"
+          ],
+          "title": "Coverage Status",
+          "type": "string"
+        },
+        "module_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Module Ids",
+          "type": "array"
+        },
+        "task_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Task Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "category",
+        "provenance",
+        "extraction_status",
+        "source_references",
+        "eligible",
+        "eligibility_reason",
+        "coverage_status",
+        "module_ids",
+        "task_ids"
+      ],
+      "title": "BlueprintRequirement",
+      "type": "object"
+    },
+    "BlueprintResources": {
+      "additionalProperties": false,
+      "properties": {
+        "client_provided": {
+          "items": {
+            "$ref": "#/$defs/BlueprintClientResource"
+          },
+          "title": "Client Provided",
+          "type": "array"
+        },
+        "optional_datasets": {
+          "items": {
+            "type": "object"
+          },
+          "title": "Optional Datasets",
+          "type": "array"
+        },
+        "optional_datasets_missing": {
+          "title": "Optional Datasets Missing",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "client_provided",
+        "optional_datasets",
+        "optional_datasets_missing"
+      ],
+      "title": "BlueprintResources",
+      "type": "object"
+    },
+    "BlueprintScope": {
+      "additionalProperties": false,
+      "properties": {
+        "included_requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Included Requirement Ids",
+          "type": "array"
+        },
+        "excluded_requirements": {
+          "items": {
+            "$ref": "#/$defs/BlueprintRequirement"
+          },
+          "title": "Excluded Requirements",
+          "type": "array"
+        },
+        "explicit_exclusions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Explicit Exclusions",
+          "type": "array"
+        },
+        "exclusions_missing": {
+          "title": "Exclusions Missing",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "included_requirement_ids",
+        "excluded_requirements",
+        "explicit_exclusions",
+        "exclusions_missing"
+      ],
+      "title": "BlueprintScope",
+      "type": "object"
+    },
+    "BlueprintSkillTechnology": {
+      "additionalProperties": false,
+      "properties": {
+        "required_skills": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Skills",
+          "type": "array"
+        },
+        "technologies": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Technologies",
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
+        }
+      },
+      "required": [
+        "required_skills",
+        "technologies",
+        "tools"
+      ],
+      "title": "BlueprintSkillTechnology",
+      "type": "object"
+    },
+    "BlueprintSourceIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "submission_id": {
+          "format": "uuid",
+          "title": "Submission Id",
+          "type": "string"
+        },
+        "submission_version_id": {
+          "format": "uuid",
+          "title": "Submission Version Id",
+          "type": "string"
+        },
+        "submission_version": {
+          "title": "Submission Version",
+          "type": "integer"
+        },
+        "analysis_run_id": {
+          "format": "uuid",
+          "title": "Analysis Run Id",
+          "type": "string"
+        },
+        "evidence_manifest_id": {
+          "format": "uuid",
+          "title": "Evidence Manifest Id",
+          "type": "string"
+        },
+        "evidence_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Hash",
+          "type": "string"
+        },
+        "plan_id": {
+          "format": "uuid",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "plan_version": {
+          "title": "Plan Version",
+          "type": "integer"
+        },
+        "plan_schema_version": {
+          "const": "project_plan_v1",
+          "title": "Plan Schema Version",
+          "type": "string"
+        },
+        "submission_content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Submission Content Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "submission_id",
+        "submission_version_id",
+        "submission_version",
+        "analysis_run_id",
+        "evidence_manifest_id",
+        "evidence_hash",
+        "plan_id",
+        "plan_version",
+        "plan_schema_version",
+        "submission_content_hash"
+      ],
+      "title": "BlueprintSourceIdentity",
+      "type": "object"
+    },
+    "BlueprintSourceItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "source_reference": {
+          "title": "Source Reference",
+          "type": "string"
+        },
+        "evidence_text": {
+          "title": "Evidence Text",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "client_stated",
+            "document_extracted",
+            "ai_inferred"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "extraction_status": {
+          "enum": [
+            "extracted",
+            "needs_analysis"
+          ],
+          "title": "Extraction Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "category",
+        "source_reference",
+        "evidence_text",
+        "provenance",
+        "extraction_status"
+      ],
+      "title": "BlueprintSourceItem",
+      "type": "object"
+    },
+    "BlueprintTask": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "module_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Module Id"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "objective": {
+          "title": "Objective",
+          "type": "string"
+        },
+        "task_type": {
+          "enum": [
+            "functional",
+            "technical",
+            "supporting"
+          ],
+          "title": "Task Type",
+          "type": "string"
+        },
+        "requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirement Ids",
+          "type": "array"
+        },
+        "required_skills": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Skills",
+          "type": "array"
+        },
+        "technologies": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Technologies",
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
+        },
+        "expected_output": {
+          "title": "Expected Output",
+          "type": "string"
+        },
+        "complexity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Complexity",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "blocked",
+            "ready"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "supporting_justification": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Supporting Justification"
+        },
+        "position": {
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "module_id",
+        "title",
+        "description",
+        "objective",
+        "task_type",
+        "requirement_ids",
+        "required_skills",
+        "technologies",
+        "tools",
+        "expected_output",
+        "complexity",
+        "status",
+        "supporting_justification",
+        "position"
+      ],
+      "title": "BlueprintTask",
+      "type": "object"
+    },
+    "BlueprintTraceability": {
+      "additionalProperties": false,
+      "properties": {
+        "submission": {
+          "title": "Submission",
+          "type": "object"
+        },
+        "analysis_run_id": {
+          "format": "uuid",
+          "title": "Analysis Run Id",
+          "type": "string"
+        },
+        "evidence_manifest_id": {
+          "format": "uuid",
+          "title": "Evidence Manifest Id",
+          "type": "string"
+        },
+        "plan": {
+          "title": "Plan",
+          "type": "object"
+        },
+        "requirements": {
+          "items": {
+            "type": "object"
+          },
+          "title": "Requirements",
+          "type": "array"
+        },
+        "modules": {
+          "items": {
+            "type": "object"
+          },
+          "title": "Modules",
+          "type": "array"
+        },
+        "tasks": {
+          "items": {
+            "type": "object"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "deliverables": {
+          "items": {
+            "type": "object"
+          },
+          "title": "Deliverables",
+          "type": "array"
+        },
+        "acceptance_criteria": {
+          "items": {
+            "type": "object"
+          },
+          "title": "Acceptance Criteria",
+          "type": "array"
+        }
+      },
+      "required": [
+        "submission",
+        "analysis_run_id",
+        "evidence_manifest_id",
+        "plan",
+        "requirements",
+        "modules",
+        "tasks",
+        "deliverables",
+        "acceptance_criteria"
+      ],
+      "title": "BlueprintTraceability",
+      "type": "object"
+    },
+    "BlueprintUnresolvedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "analysis",
+            "plan",
+            "extraction"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "severity": {
+          "title": "Severity",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "related_requirement_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Related Requirement Ids",
+          "type": "array"
+        },
+        "related_module_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Related Module Ids",
+          "type": "array"
+        },
+        "related_task_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Related Task Ids",
+          "type": "array"
+        },
+        "resolved": {
+          "default": false,
+          "title": "Resolved",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "category",
+        "severity",
+        "description"
+      ],
+      "title": "BlueprintUnresolvedItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "project_blueprint_v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "project": {
+      "$ref": "#/$defs/BlueprintProjectIdentity"
+    },
+    "source": {
+      "$ref": "#/$defs/BlueprintSourceIdentity"
+    },
+    "overview": {
+      "$ref": "#/$defs/BlueprintOverview"
+    },
+    "scope": {
+      "$ref": "#/$defs/BlueprintScope"
+    },
+    "functional_requirements": {
+      "items": {
+        "$ref": "#/$defs/BlueprintRequirement"
+      },
+      "title": "Functional Requirements",
+      "type": "array"
+    },
+    "non_functional_requirements": {
+      "items": {
+        "$ref": "#/$defs/BlueprintRequirement"
+      },
+      "title": "Non Functional Requirements",
+      "type": "array"
+    },
+    "modules": {
+      "items": {
+        "$ref": "#/$defs/BlueprintModule"
+      },
+      "title": "Modules",
+      "type": "array"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/BlueprintTask"
+      },
+      "title": "Tasks",
+      "type": "array"
+    },
+    "task_execution_order": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Task Execution Order",
+      "type": "array"
+    },
+    "dependencies": {
+      "items": {
+        "$ref": "#/$defs/BlueprintDependency"
+      },
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "skills_and_technologies": {
+      "$ref": "#/$defs/BlueprintSkillTechnology"
+    },
+    "resources": {
+      "$ref": "#/$defs/BlueprintResources"
+    },
+    "deliverables": {
+      "items": {
+        "$ref": "#/$defs/BlueprintDeliverable"
+      },
+      "title": "Deliverables",
+      "type": "array"
+    },
+    "acceptance_criteria": {
+      "items": {
+        "$ref": "#/$defs/BlueprintAcceptanceCriterion"
+      },
+      "title": "Acceptance Criteria",
+      "type": "array"
+    },
+    "constraints_and_assumptions": {
+      "$ref": "#/$defs/BlueprintConstraintsAndAssumptions"
+    },
+    "risks_and_unresolved_items": {
+      "items": {
+        "$ref": "#/$defs/BlueprintUnresolvedItem"
+      },
+      "title": "Risks And Unresolved Items",
+      "type": "array"
+    },
+    "evaluation_criteria": {
+      "items": {
+        "$ref": "#/$defs/BlueprintAcceptanceCriterion"
+      },
+      "title": "Evaluation Criteria",
+      "type": "array"
+    },
+    "traceability": {
+      "$ref": "#/$defs/BlueprintTraceability"
+    }
+  },
+  "required": [
+    "schema_version",
+    "project",
+    "source",
+    "overview",
+    "scope",
+    "functional_requirements",
+    "non_functional_requirements",
+    "modules",
+    "tasks",
+    "task_execution_order",
+    "dependencies",
+    "skills_and_technologies",
+    "resources",
+    "deliverables",
+    "acceptance_criteria",
+    "constraints_and_assumptions",
+    "risks_and_unresolved_items",
+    "evaluation_criteria",
+    "traceability"
+  ],
+  "title": "ProjectBlueprintContent",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skillup.example/schemas/project_blueprint_v1.schema.json"
+}

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Clock, FolderKanban, Plus, TrendingUp } from 'lucide-react'
+import { ArrowRight, Clock, FolderKanban, Plus, Trash2, TrendingUp } from 'lucide-react'
 
 import { Button, ButtonLink } from '../components/ui/button'
 import { BusinessAppShell } from '../components/BusinessAppShell'
-import { listProjects, type Project } from '../services/api/projects'
+import { useAuth } from '../auth/useAuth'
+import { ApiError } from '../services/api/client'
+import { deleteProject, listProjects, type Project } from '../services/api/projects'
 
 function StatusBadge({ status }: { status: Project['status'] }) {
   const map = {
@@ -16,10 +18,13 @@ function StatusBadge({ status }: { status: Project['status'] }) {
 }
 
 export function BusinessProjectsPage() {
+  const { profile } = useAuth()
   const [projects, setProjects] = useState<Project[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [retryCount, setRetryCount] = useState(0)
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null)
+  const [deleteErrors, setDeleteErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
     void listProjects()
@@ -33,6 +38,32 @@ export function BusinessProjectsPage() {
 
   const activeCount = projects.filter((p) => p.status === 'active').length
   const draftCount = projects.filter((p) => p.status === 'draft').length
+
+  const handleDeleteProject = async (project: Project) => {
+    const confirmed = window.confirm(
+      `Permanently delete "${project.name}"? This cannot be undone. Drafts with saved requirements or planning history cannot be deleted and should be archived instead.`,
+    )
+    if (!confirmed) return
+
+    setDeletingProjectId(project.id)
+    setDeleteErrors((current) => {
+      const next = { ...current }
+      delete next[project.id]
+      return next
+    })
+    try {
+      await deleteProject(project.id)
+      setProjects((current) => current.filter((item) => item.id !== project.id))
+    } catch (requestError) {
+      console.error(`Unable to delete draft project ${project.id}.`, requestError)
+      const message = requestError instanceof ApiError
+        ? requestError.message
+        : 'We could not delete this project right now.'
+      setDeleteErrors((current) => ({ ...current, [project.id]: message }))
+    } finally {
+      setDeletingProjectId(null)
+    }
+  }
 
   return (
     <BusinessAppShell>
@@ -125,9 +156,31 @@ export function BusinessProjectsPage() {
                     <p className="biz-project-desc">{project.business_problem}</p>
                   )}
                   <div className="biz-project-card-footer">
-                    <ButtonLink className="biz-open-btn" variant="outline" to={`/business/projects/${project.id}`}>
-                      Open project <ArrowRight size={15} aria-hidden="true" />
-                    </ButtonLink>
+                    <div className="biz-project-actions">
+                      {profile?.role === 'business' && project.status === 'draft' && (
+                        <ButtonLink className="biz-open-btn" to={`/business/projects/${project.id}/intake`}>
+                          Continue intake
+                        </ButtonLink>
+                      )}
+                      <ButtonLink className="biz-open-btn" variant="outline" to={`/business/projects/${project.id}`}>
+                        Open project <ArrowRight size={15} aria-hidden="true" />
+                      </ButtonLink>
+                      {profile?.role === 'business' && project.status === 'draft' && (
+                        <Button
+                          className="biz-delete-btn"
+                          variant="outline"
+                          disabled={deletingProjectId === project.id}
+                          onClick={() => void handleDeleteProject(project)}
+                          aria-label={`Delete ${project.name}`}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                          {deletingProjectId === project.id ? 'Deleting…' : 'Delete'}
+                        </Button>
+                      )}
+                    </div>
+                    {deleteErrors[project.id] && (
+                      <p className="biz-delete-error" role="alert">{deleteErrors[project.id]}</p>
+                    )}
                   </div>
                 </article>
               ))}

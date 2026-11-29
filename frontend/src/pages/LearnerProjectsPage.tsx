@@ -108,6 +108,9 @@ export function LearnerProjectsPage() {
                         <span className="learner-mini-meta">{project.work_areas.length} {project.work_areas.length === 1 ? 'work area' : 'work areas'}</span>
                       </div>
                       <h3>{project.name}</h3>
+                      {project.blueprint_version && (
+                        <p className="learner-mini-meta">Published blueprint v{project.blueprint_version}</p>
+                      )}
                       <p>{project.project_summary}</p>
                       <div className="learner-discover-progress">
                         <div className="learner-progress-label">

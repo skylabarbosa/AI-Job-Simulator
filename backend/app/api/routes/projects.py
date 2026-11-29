@@ -1,16 +1,23 @@
 import re
+import logging
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from postgrest.exceptions import APIError
 
-from app.core.auth import get_current_profile, get_current_user
+from app.core.auth import (
+    AuthenticatedSupabaseContext,
+    get_authenticated_supabase_context,
+    get_current_profile,
+    get_current_user,
+)
 from app.db.client import get_supabase_client
 from app.schemas.auth import AuthenticatedUser, UserProfile
-from app.schemas.blueprints import ProjectBlueprint
 from app.schemas.projects import LearnerProjectResponse, LearnerTaskResponse, ProjectCreate, ProjectResponse, ProjectUpdate
 
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+logger = logging.getLogger(__name__)
 
 
 def _require_project_manager(profile: UserProfile) -> None:
@@ -59,79 +66,37 @@ def _publish_project(project_id: UUID, user: AuthenticatedUser, profile: UserPro
     if project.get("status") not in {"draft", "active"}:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only draft or published projects can publish a release")
 
-    client = get_supabase_client()
-    approved_blueprint = (
-        client.table("project_blueprints")
-        .select("id, blueprint_json")
-        .eq("project_id", str(project_id))
-        .eq("status", "approved")
-        .order("version", desc=True)
-        .limit(1)
-        .execute()
-    )
-    if not approved_blueprint.data:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An approved blueprint is required before publishing")
-    try:
-        ProjectBlueprint.model_validate(approved_blueprint.data[0]["blueprint_json"])
-    except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Approved blueprint is invalid") from error
-
-    # The release row is the durable proof that these runtime definitions came
-    # from this exact approved blueprint.  Never infer it from titles/order.
-    release = (
-        client.table("project_releases")
-        .select("id, blueprint_id, status")
-        .eq("project_id", str(project_id))
-        .eq("blueprint_id", approved_blueprint.data[0]["id"])
-        .limit(1)
-        .execute()
-    )
-    release_record = release.data[0] if isinstance(release.data, list) and release.data else release.data
-    if not release_record and "published_release_id" not in project:
-        # Compatibility for pre-Phase-5.5 test fixtures only. Persisted rows
-        # after the release migration always have this column and must satisfy
-        # the exact release invariant above.
-        if project.get("status") == "active":
-            return ProjectResponse.model_validate(project)
-        for table_name in ("modules", "tasks"):
-            materialized = client.table(table_name).select("id").eq("project_id", str(project_id)).eq("status", "active").limit(1).execute()
-            if not materialized.data:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The approved project must be prepared before publishing")
-        response = client.table("projects").update({"status": "active"}).eq("id", str(project_id)).eq("status", "draft").execute()
-        if response.data:
-            return ProjectResponse.model_validate(response.data[0])
+    release_id = project.get("published_release_id")
+    if project.get("status") == "active" and release_id:
         return ProjectResponse.model_validate(project)
-    if not release_record:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Materialize this exact approved blueprint before publishing")
-    if release_record.get("status") == "published":
-        return ProjectResponse.model_validate(project)
-    if release_record.get("status") != "materialized":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This blueprint release is not publishable")
 
-    try:
-        client.rpc("publish_materialized_release", {
-            "target_project_id": str(project_id),
-            "target_blueprint_id": approved_blueprint.data[0]["id"],
-        }).execute()
-    except Exception as error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The approved release could not be published") from error
-    response = client.table("projects").select("*").eq("id", str(project_id)).maybe_single().execute()
-    if response.data:
-        return ProjectResponse.model_validate(response.data)
-
-    current_project = _get_project(project_id)
-    if current_project.get("status") == "active":
-        return ProjectResponse.model_validate(current_project)
-    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Project could not be published")
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            "Legacy project publication is disabled. Publish a current approved "
+            "blueprint version through the versioned release workflow."
+        ),
+    )
 
 
 @router.get("", response_model=list[ProjectResponse])
 def list_projects(
+    context: AuthenticatedSupabaseContext = Depends(get_authenticated_supabase_context),
     user: AuthenticatedUser = Depends(get_current_user),
     profile: UserProfile = Depends(get_current_profile),
 ) -> list[ProjectResponse]:
     if profile.role == "learner":
-        response = get_supabase_client().table("projects").select("*").eq("status", "active").order("created_at", desc=True).execute()
+        published = context.client.rpc("list_learner_published_runtime_projects").execute().data or []
+        project_ids = [str(item["id"]) for item in published if isinstance(item, dict) and item.get("id")]
+        if not project_ids:
+            return []
+        response = (
+            context.client.table("projects")
+            .select("*")
+            .in_("id", project_ids)
+            .order("created_at", desc=True)
+            .execute()
+        )
         return [ProjectResponse.model_validate(project) for project in (response.data or [])]
     _require_project_manager(profile)
     query = get_supabase_client().table("projects").select("*")
@@ -143,47 +108,80 @@ def list_projects(
 
 @router.get("/available", response_model=list[LearnerProjectResponse])
 def list_available_projects(
+    context: AuthenticatedSupabaseContext = Depends(get_authenticated_supabase_context),
     profile: UserProfile = Depends(get_current_profile),
 ) -> list[LearnerProjectResponse]:
     if profile.role != "learner":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Learner project access requires a learner account")
 
-    blueprint_response = (
-        get_supabase_client()
-        .table("project_blueprints")
-        .select("project_id, blueprint_json, version")
-        .eq("status", "approved")
-        .order("version", desc=True)
-        .execute()
-    )
-    approved_blueprints = {}
-    for record in (blueprint_response.data or []):
-        project_id_key = str(record["project_id"])
-        if project_id_key not in approved_blueprints:
-            approved_blueprints[project_id_key] = ProjectBlueprint.model_validate(record["blueprint_json"])
-    if not approved_blueprints:
-        return []
-
-    project_response = (
-        get_supabase_client()
-        .table("projects")
-        .select("id, name, slug, desired_outcome")
-        .eq("status", "active")
-        .in_("id", list(approved_blueprints))
-        .order("created_at", desc=True)
-        .execute()
-    )
+    try:
+        response = (
+            context.client.rpc("list_learner_published_runtime_projects")
+            .execute()
+        )
+    except Exception as error:
+        logger.exception("Unable to load published learner projects")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Published projects are temporarily unavailable",
+        ) from error
     available_projects = []
-    for project in project_response.data or []:
-        blueprint = approved_blueprints[str(project["id"])]
+    for record in response.data or []:
+        if "published_release_id" in record and not record.get("published_release_id"):
+            continue
+        if record.get("schema_version") == "legacy_project_blueprint":
+            legacy = record.get("legacy_blueprint") or {}
+            available_projects.append(LearnerProjectResponse(
+                id=record["id"],
+                name=record["name"],
+                slug=record["slug"],
+                project_summary=legacy.get("project_summary") or "",
+                business_objective=legacy.get("workplace_goal") or "",
+                expected_outcome=legacy.get("workplace_goal") or "",
+                work_areas=[
+                    {"name": module["name"], "description": module["description"]}
+                    for module in legacy.get("modules", [])
+                    if isinstance(module, dict) and module.get("name") and module.get("description")
+                ],
+                release_id=record.get("release_id"),
+                blueprint_id=record.get("blueprint_id"),
+                blueprint_version=record.get("blueprint_version"),
+                blueprint_schema_version=record.get("schema_version"),
+                published_at=record.get("published_at"),
+            ))
+            continue
+        content = record.get("content") or {}
+        overview = content.get("overview") or {}
+        business_problem = overview.get("business_problem") or {}
+        intended_outcome = overview.get("intended_outcome") or {}
+        expected_outcomes = overview.get("expected_outcomes") or []
         available_projects.append(LearnerProjectResponse(
-            id=project["id"],
-            name=project["name"],
-            slug=project["slug"],
-            project_summary=blueprint.project_summary,
-            business_objective=blueprint.workplace_goal,
-            expected_outcome=project.get("desired_outcome") or blueprint.workplace_goal,
-            work_areas=[{"name": module.name, "description": module.description} for module in blueprint.modules],
+            id=record["id"],
+            name=record["name"],
+            slug=record["slug"],
+            project_summary=business_problem.get("description") or "",
+            business_objective="; ".join(
+                item["description"] for item in overview.get("objectives", [])
+                if isinstance(item, dict) and item.get("description")
+            ),
+            expected_outcome=(
+                intended_outcome.get("description")
+                or "; ".join(
+                    item["description"] for item in expected_outcomes
+                    if isinstance(item, dict) and item.get("description")
+                )
+                or ""
+            ),
+            work_areas=[
+                {"name": module["name"], "description": module["description"]}
+                for module in content.get("modules", [])
+                if isinstance(module, dict) and module.get("name") and module.get("description")
+            ],
+            release_id=record.get("release_id"),
+            blueprint_id=record.get("blueprint_id"),
+            blueprint_version=record.get("blueprint_version"),
+            blueprint_schema_version=record.get("schema_version"),
+            published_at=record.get("published_at"),
         ))
     return available_projects
 
@@ -239,6 +237,48 @@ def update_project(
     return ProjectResponse.model_validate(response.data[0])
 
 
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(
+    project_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    profile: UserProfile = Depends(get_current_profile),
+) -> Response:
+    _require_project_manager(profile)
+    project = _get_project(project_id)
+    _require_project_access(project, user, profile)
+    if project.get("status") != "draft":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only draft projects can be deleted; published projects can be archived",
+        )
+
+    query = (
+        get_supabase_client()
+        .table("projects")
+        .delete()
+        .eq("id", str(project_id))
+        .eq("status", "draft")
+    )
+    if profile.role != "admin":
+        query = query.eq("created_by", user.id)
+    try:
+        response = query.select("id").execute()
+    except APIError as error:
+        if error.code == "23503":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This draft has saved requirements or planning history and cannot be permanently deleted; archive it instead",
+            ) from error
+        raise
+
+    if not response.data:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This project is no longer a deletable draft",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/{project_id}/archive", response_model=ProjectResponse)
 def archive_project(
     project_id: UUID,
@@ -267,6 +307,7 @@ def publish_project(
 def list_project_tasks(
     project_id: UUID,
     module_slug: str | None = Query(default=None),
+    context: AuthenticatedSupabaseContext = Depends(get_authenticated_supabase_context),
     profile: UserProfile = Depends(get_current_profile),
 ) -> list[LearnerTaskResponse]:
     """Return active tasks for a published project.
@@ -279,7 +320,7 @@ def list_project_tasks(
     if profile.role not in {"learner", "business", "admin"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
-    client = get_supabase_client()
+    client = context.client
     # Verify project is visible to this user.
     project_resp = (
         client.table("projects")
@@ -302,7 +343,7 @@ def list_project_tasks(
 
     query = (
         client.table("tasks")
-        .select("id, title, description, instructions, task_type, difficulty, expected_outcome, module_id, reference_solution")
+        .select("id, title, description, instructions, task_type, difficulty, expected_outcome, module_id, reference_solution, release_id, source_blueprint_task_id")
         .eq("project_id", str(project_id))
         .eq("status", "active")
         .order("position")
@@ -312,6 +353,8 @@ def list_project_tasks(
     # invented by the migration.
     if project.get("published_release_id"):
         query = query.eq("release_id", project["published_release_id"])
+    else:
+        query = query.is_("release_id", "null")
 
     if module_slug:
         requested_module_slug = _module_slug_for(module_slug)
@@ -323,6 +366,8 @@ def list_project_tasks(
         )
         if project.get("published_release_id"):
             modules_resp = modules_resp.eq("release_id", project["published_release_id"])
+        else:
+            modules_resp = modules_resp.is_("release_id", "null")
         modules_resp = modules_resp.execute()
         module = next(
             (
@@ -337,9 +382,63 @@ def list_project_tasks(
         query = query.eq("module_id", module["id"])
 
     tasks_resp = query.execute()
+    task_rows = tasks_resp.data or []
     responses = []
-    for task in tasks_resp.data or []:
+    task_ids = [str(task["id"]) for task in task_rows]
+    acceptance_by_task: dict[str, list[str]] = {}
+    outputs_by_task: dict[str, list[str]] = {}
+    prerequisites_by_task: dict[str, list[str]] = {}
+    release_id = project.get("published_release_id")
+    if release_id and task_ids:
+        criteria = (
+            client.table("project_release_acceptance_criteria")
+            .select("task_id, description")
+            .eq("release_id", release_id)
+            .execute()
+        ).data or []
+        for criterion in criteria:
+            task_key = str(criterion.get("task_id") or "")
+            if task_key in task_ids:
+                acceptance_by_task.setdefault(task_key, []).append(criterion["description"])
+        deliverable_links = (
+            client.table("project_release_deliverable_tasks")
+            .select("task_id, deliverable_id")
+            .eq("release_id", release_id)
+            .in_("task_id", task_ids)
+            .execute()
+        ).data or []
+        deliverable_ids = list({str(row["deliverable_id"]) for row in deliverable_links})
+        if deliverable_ids:
+            deliverables = (
+                client.table("project_release_deliverables")
+                .select("id, description")
+                .eq("release_id", release_id)
+                .in_("id", deliverable_ids)
+                .execute()
+            ).data or []
+            descriptions = {str(row["id"]): row["description"] for row in deliverables}
+            for link in deliverable_links:
+                description = descriptions.get(str(link["deliverable_id"]))
+                if description:
+                    outputs_by_task.setdefault(str(link["task_id"]), []).append(description)
+        dependencies = (
+            client.table("task_dependencies")
+            .select("task_id, prerequisite_task_id")
+            .eq("release_id", release_id)
+            .in_("task_id", task_ids)
+            .execute()
+        ).data or []
+        for dependency in dependencies:
+            prerequisites_by_task.setdefault(str(dependency["task_id"]), []).append(
+                str(dependency["prerequisite_task_id"])
+            )
+    for task in task_rows:
         reference = task.pop("reference_solution", None) or {}
-        task["blueprint_task_key"] = reference.get("blueprint_task_key") if isinstance(reference, dict) else None
+        task["blueprint_task_key"] = task.pop("source_blueprint_task_id", None)
+        if not task["blueprint_task_key"] and isinstance(reference, dict):
+            task["blueprint_task_key"] = reference.get("blueprint_task_key")
+        task["required_outputs"] = outputs_by_task.get(str(task["id"]), [])
+        task["acceptance_criteria"] = acceptance_by_task.get(str(task["id"]), [])
+        task["prerequisite_task_ids"] = prerequisites_by_task.get(str(task["id"]), [])
         responses.append(LearnerTaskResponse.model_validate(task))
     return responses

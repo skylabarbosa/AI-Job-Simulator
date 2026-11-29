@@ -1,4 +1,3 @@
-import logging
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -9,9 +8,6 @@ from app.db.client import get_supabase_client
 from app.schemas.auth import UserProfile
 from app.schemas.blueprints import ProjectBlueprint
 from app.schemas.materialization import MaterializationResult
-
-
-logger = logging.getLogger(__name__)
 
 
 def materialize_project(project_id: UUID, user: AuthenticatedUser, profile: UserProfile) -> MaterializationResult:
@@ -43,11 +39,10 @@ def materialize_project(project_id: UUID, user: AuthenticatedUser, profile: User
             status_code=status.HTTP_409_CONFLICT,
             detail="Create a blueprint revision to persist missing task identities before materialization",
         )
-    try:
-        result = client.rpc("materialize_approved_blueprint", {"target_project_id": str(project_id), "target_blueprint_id": blueprint.data[0]["id"]}).execute()
-    except Exception as error:
-        logger.exception("Approved blueprint materialization failed for project %s", project_id)
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Approved blueprint could not be materialized") from error
-    if not result.data:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Materialization returned no result")
-    return MaterializationResult.model_validate(result.data)
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            "Legacy blueprint materialization is disabled. Use a current "
+            "Phase 6 blueprint and the approved Phase 7/8 release workflow."
+        ),
+    )

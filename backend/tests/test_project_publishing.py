@@ -40,6 +40,8 @@ class FakeQuery:
     def execute(self):
         if hasattr(self, "update_changes"):
             self.data = [{**record, **self.update_changes} for record in self.data]
+        if getattr(self, "single", False):
+            return SimpleNamespace(data=self.data[0] if self.data else None)
         return SimpleNamespace(data=self.data)
 
 
@@ -128,15 +130,17 @@ class ProjectPublishingTests(unittest.TestCase):
 
     @patch("app.api.routes.projects._get_project")
     @patch("app.api.routes.projects.get_supabase_client")
-    def test_business_owner_can_publish_prepared_project(self, get_client, get_project):
+    def test_legacy_publish_endpoint_cannot_publish_a_project(self, get_client, get_project):
         client = self.client()
         get_project.return_value = self.project
         get_client.return_value = client
 
-        result = _publish_project(self.project_id, self.user, self.business)
+        with self.assertRaises(HTTPException) as error:
+            _publish_project(self.project_id, self.user, self.business)
 
-        self.assertEqual(result.status, "active")
-        self.assertEqual(client.operations, [("update", "projects", {"status": "active"})])
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn("versioned release workflow", error.exception.detail)
+        self.assertEqual(client.operations, [])
 
     @patch("app.api.routes.projects._get_project")
     def test_learner_cannot_publish(self, get_project):
@@ -183,6 +187,8 @@ class ProjectPublishingTests(unittest.TestCase):
     @patch("app.api.routes.projects.get_supabase_client")
     def test_already_published_project_is_idempotent(self, get_client, get_project):
         active_project = project_record(self.project_id, self.user.id, "active")
+        release_id = str(uuid4())
+        active_project["published_release_id"] = release_id
         client = self.client()
         get_project.return_value = active_project
         get_client.return_value = client
@@ -200,7 +206,8 @@ class ProjectPublishingTests(unittest.TestCase):
         get_project.return_value = self.project
         get_client.return_value = client
 
-        _publish_project(self.project_id, self.user, self.business)
+        with self.assertRaises(HTTPException):
+            _publish_project(self.project_id, self.user, self.business)
 
         self.assertEqual(client.records["project_blueprints"][0], blueprint_before)
         self.assertFalse(any(operation[1] == "project_blueprints" and operation[0] == "update" for operation in client.operations))
@@ -212,7 +219,8 @@ class ProjectPublishingTests(unittest.TestCase):
         get_project.return_value = self.project
         get_client.return_value = client
 
-        _publish_project(self.project_id, self.user, self.business)
+        with self.assertRaises(HTTPException):
+            _publish_project(self.project_id, self.user, self.business)
 
         self.assertFalse(any(operation[1] in {"modules", "tasks"} for operation in client.operations))
 

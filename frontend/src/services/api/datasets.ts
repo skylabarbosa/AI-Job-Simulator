@@ -1,4 +1,4 @@
-import { ApiError, deleteApi, getApi, postFileApi } from './client.ts'
+import { ApiError, deleteApi, getApi, postApi, postFileApi } from './client.ts'
 
 export function formatDatasetErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
@@ -64,6 +64,34 @@ export interface DatasetPreview {
   total_rows: number | null
 }
 
+export interface RequirementDatasetMapping {
+  requirement_id: string
+  requirement_description: string
+  required_information: string[]
+  available_columns: string[]
+  supporting_evidence: string[]
+  missing_information: string[]
+  data_quality_concerns: string[]
+  suitability_status: 'Supported' | 'Partially supported' | 'Unsupported' | 'Requires clarification' | 'Cannot be verified'
+  explanation: string
+}
+
+export interface DatasetFeasibilityAssessment {
+  assessment_version: 'dataset_feasibility_v1'
+  project_id: string
+  analysis_run_id: string | null
+  extraction_run_id: string | null
+  dataset_suitability: 'Feasible' | 'Feasible with limitations' | 'Additional data required' | 'Not currently feasible' | 'Assessment incomplete'
+  requirement_coverage: Record<string, number>
+  data_quality_limitations: string[]
+  missing_information: string[]
+  potential_analytical_limitations: string[]
+  recommendations: string[]
+  unresolved_questions: string[]
+  mapping: RequirementDatasetMapping[]
+  assessed_at: string
+}
+
 export function listDatasets(projectId: string): Promise<Dataset[]> {
   return getApi<Dataset[]>(`/projects/${projectId}/datasets`)
 }
@@ -86,4 +114,12 @@ export function getDatasetPreview(
   limit = 10,
 ): Promise<DatasetPreview> {
   return getApi<DatasetPreview>(`/projects/${projectId}/datasets/${datasetId}/preview?limit=${limit}`)
+}
+
+export function assessDatasets(projectId: string): Promise<DatasetFeasibilityAssessment> {
+  return postApi<DatasetFeasibilityAssessment>(`/projects/${projectId}/datasets/feasibility`)
+}
+
+export function getDatasetFeasibility(projectId: string): Promise<DatasetFeasibilityAssessment> {
+  return getApi<DatasetFeasibilityAssessment>(`/projects/${projectId}/datasets/feasibility`)
 }

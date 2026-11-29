@@ -1,6 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, BriefcaseBusiness, GraduationCap, Lock, Mail, Eye, EyeOff } from 'lucide-react'
+import {
+  ArrowRight,
+  Award,
+  BarChart3,
+  BriefcaseBusiness,
+  Check,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Lock,
+  Mail,
+  Monitor,
+} from 'lucide-react'
 
 import { Button } from '../components/ui/button'
 import { type AppRole } from '../auth/context'
@@ -14,29 +26,66 @@ const roleDetails: Record<AuthRole, { label: string; description: string; icon: 
   business: { label: 'Business', description: 'Post projects, find talent', icon: BriefcaseBusiness },
 }
 
+const brandHighlights = [
+  { label: 'Real projects', icon: Monitor },
+  { label: 'Expert feedback', icon: BarChart3 },
+  { label: 'Career-ready portfolio', icon: Award },
+]
+
 /* ── Shared brand panel (reused by both pages) ─────────────────────────── */
 export function AuthBrandPanel() {
   return (
     <section className="su-brand" aria-label="About SkillUp">
-      <div className="su-brand__overlay" aria-hidden="true" />
       <div className="su-brand__content">
         <Link to="/" className="su-brand__logo-link" aria-label="SkillUp home">
-          <span className="su-brand__logo-plate">
-            <img src="/assets/brand/skillup-logo.png" alt="SkillUp" className="su-brand__logo-img" />
-          </span>
+          <img src="/assets/brand/skillup-logo.png" alt="SkillUp" className="su-brand__logo-img" />
         </Link>
-        <p className="su-brand__eyebrow">LEARN BY DOING</p>
+
+        <span className="su-brand__eyebrow">LEARN &bull; BUILD &bull; GROW</span>
+
         <h2 className="su-brand__heading">
-          Build your<br />brighter future.
+          Build your
+          <br />
+          <span className="su-brand__heading-accent">
+            brighter future.
+            <svg
+              className="su-brand__swash"
+              viewBox="0 0 286 14"
+              fill="none"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 10.5C78 2.5 196 1.8 283 7.8"
+                stroke="url(#su-swash-grad)"
+                strokeWidth="4.4"
+                strokeLinecap="round"
+              />
+              <defs>
+                <linearGradient id="su-swash-grad" x1="3" y1="8" x2="283" y2="8" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#0f9f7e" stopOpacity="0.88" />
+                  <stop offset="0.68" stopColor="#0b7a6b" stopOpacity="0.92" />
+                  <stop offset="1" stopColor="#7ad7bd" stopOpacity="0.45" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
         </h2>
+
         <p className="su-brand__sub">
           Work on real projects, get expert feedback, and build a portfolio that gets you noticed.
         </p>
-        <div className="su-brand__pills" aria-hidden="true">
-          <span>Real projects</span>
-          <span>Expert feedback</span>
-          <span>Career-ready portfolio</span>
-        </div>
+
+        <ul className="su-brand__features" aria-label="Platform highlights">
+          {brandHighlights.map(({ label, icon: Icon }) => (
+            <li key={label} className="su-brand__feature">
+              <span className="su-brand__feature-icon" aria-hidden="true">
+                <Icon size={17} />
+              </span>
+              <span>{label}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   )
@@ -57,6 +106,7 @@ export function RoleSelector({
       {(Object.keys(roleDetails) as AuthRole[]).map((r) => {
         const d = roleDetails[r]
         const Icon = d.icon
+        const isActive = value === r
         const desc = signup
           ? r === 'learner'
             ? 'Build skills with real projects'
@@ -65,13 +115,18 @@ export function RoleSelector({
         return (
           <button
             key={r}
-            className={`su-role${value === r ? ' su-role--active' : ''}`}
+            className={`su-role${isActive ? ' su-role--active' : ''}`}
             type="button"
             role="radio"
-            aria-checked={value === r}
+            aria-checked={isActive}
             onClick={() => onChange(r)}
           >
-            <span className="su-role__icon"><Icon size={16} /></span>
+            {isActive && (
+              <span className="su-role__check" aria-hidden="true">
+                <Check size={11} strokeWidth={3} />
+              </span>
+            )}
+            <span className="su-role__icon"><Icon size={17} /></span>
             <span className="su-role__text">
               <strong>{d.label}</strong>
               <small>{desc}</small>
@@ -115,12 +170,13 @@ export function LoginPage() {
 
   return (
     <main className="su-shell su-shell--login">
+      <div className="su-shell__leaves su-shell__leaves--tr" aria-hidden="true" />
+      <div className="su-shell__leaves su-shell__leaves--bl" aria-hidden="true" />
+      <div className="su-shell__wave-br" aria-hidden="true" />
+
       <AuthBrandPanel />
 
       <section className="su-form-panel" aria-labelledby="login-title">
-        {/* leaf accent */}
-        <div className="su-form-panel__leaf" aria-hidden="true" />
-
         <div className="su-form-panel__inner">
           <Link to="/" className="su-form__logo-link" aria-label="SkillUp home">
             <img src="/assets/brand/skillup-logo.png" alt="SkillUp" className="su-form__logo" />
@@ -134,11 +190,12 @@ export function LoginPage() {
 
           <form className="su-form" onSubmit={handleSubmit} noValidate>
             <div className="su-field">
-              <label htmlFor="login-email" className="su-field__label">
-                {role === 'learner' ? 'Email address' : 'Business email'}
+              <label htmlFor="login-email" className="su-field__label su-field__label--with-icon">
+                <Mail size={14} aria-hidden="true" />
+                <span>{role === 'learner' ? 'Email address' : 'Business email'}</span>
               </label>
               <div className="su-field__wrap">
-                <Mail className="su-field__icon" size={15} />
+                <Mail className="su-field__icon" size={16} />
                 <input
                   id="login-email"
                   type="email"
@@ -154,13 +211,14 @@ export function LoginPage() {
 
             <div className="su-field">
               <div className="su-field__label-row">
-                <label htmlFor="login-password" className="su-field__label">Password</label>
-                {role === 'learner' && (
-                  <button type="button" className="su-forgot">Forgot password?</button>
-                )}
+                <label htmlFor="login-password" className="su-field__label su-field__label--with-icon">
+                  <Lock size={14} aria-hidden="true" />
+                  <span>Password</span>
+                </label>
+                <button type="button" className="su-forgot">Forgot password?</button>
               </div>
               <div className="su-field__wrap">
-                <Lock className="su-field__icon" size={15} />
+                <Lock className="su-field__icon" size={16} />
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
@@ -192,7 +250,7 @@ export function LoginPage() {
           </form>
 
           <p className="su-switch">
-            Don't have an account?{' '}
+            Don&apos;t have an account?{' '}
             <Link to="/signup" className="su-switch__link">Sign up</Link>
           </p>
         </div>

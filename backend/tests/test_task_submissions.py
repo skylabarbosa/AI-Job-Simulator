@@ -7,12 +7,17 @@ import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.core.auth import get_current_profile, get_current_user
+from app.core.auth import (
+    AuthenticatedSupabaseContext,
+    get_authenticated_supabase_context,
+    get_current_profile,
+    get_current_user,
+)
 from app.schemas.auth import AuthenticatedUser, UserProfile
 from app.schemas.submissions import SubmissionCreate
 from app.services.evaluation_service import (
@@ -51,7 +56,7 @@ def make_task(
     return {
         "id": str(task_id),
         "project_id": str(project_id),
-        "module_id": str(uuid4()),
+        "module_id": str(uuid5(NAMESPACE_URL, f"{project_id}:{task_id}:module")),
         "title": "Generic task",
         "instructions": instructions,
         "task_type": task_type,
@@ -99,6 +104,14 @@ class FakeQuery:
         self._filters_applied = True
         expected = {str(value) for value in values}
         self._data = [row for row in self._data if str(row.get(field)) in expected]
+        return self
+
+    def is_(self, field, value):
+        self._filters_applied = True
+        if value == "null":
+            self._data = [row for row in self._data if row.get(field) is None]
+        else:
+            self._data = [row for row in self._data if row.get(field) == value]
         return self
 
     def order(self, field, *, desc=False):
@@ -159,10 +172,18 @@ class TestTaskSubmissions(unittest.TestCase):
         self.other_project_id = uuid4()
         self.task_id = uuid4()
         self.simulation_id = uuid4()
+        task = make_task(self.task_id, self.project_id)
         self.base_records = {
             "projects": [make_project(self.project_id)],
             "project_blueprints": [make_blueprint(self.project_id)],
-            "tasks": [make_task(self.task_id, self.project_id)],
+            "modules": [{
+                "id": task["module_id"],
+                "project_id": str(self.project_id),
+                "release_id": None,
+                "name": "Module",
+                "status": "active",
+            }],
+            "tasks": [task],
             "simulations": [
                 make_simulation(
                     self.simulation_id,
@@ -191,16 +212,22 @@ class TestTaskSubmissions(unittest.TestCase):
                 payload=SubmissionCreate(response=response),
             )
 
-    def _route_client(self, *, role="learner"):
+    def _route_client(self, *, role="learner", client=None):
         app = create_app()
-        app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        user = AuthenticatedUser(
             id=self.learner_id,
             email="learner@example.com",
         )
+        app.dependency_overrides[get_current_user] = lambda: user
         app.dependency_overrides[get_current_profile] = lambda: UserProfile(
             id=self.learner_id,
             email="learner@example.com",
             role=role,
+        )
+        fake_client = client or self._client()
+        app.dependency_overrides[get_authenticated_supabase_context] = lambda: AuthenticatedSupabaseContext(
+            user=user,
+            client=fake_client,
         )
         return TestClient(app)
 
@@ -229,6 +256,10 @@ class TestTaskSubmissions(unittest.TestCase):
             id=self.learner_id,
             email="learner@example.com",
             role="learner",
+        )
+        app.dependency_overrides[get_authenticated_supabase_context] = lambda: AuthenticatedSupabaseContext(
+            user=AuthenticatedUser(id=self.learner_id, email="learner@example.com"),
+            client=client,
         )
         with (
             patch("app.services.submission_service.get_supabase_client", return_value=client),
@@ -315,7 +346,7 @@ class TestTaskSubmissions(unittest.TestCase):
     def test_submit_and_submissions_routes_use_same_service_response(self, mock_get_client):
         client = self._client()
         mock_get_client.return_value = client
-        api_client = self._route_client()
+        api_client = self._route_client(client=client)
 
         submit_response = api_client.post(
             f"/api/projects/{self.project_id}/tasks/{self.task_id}/submit",

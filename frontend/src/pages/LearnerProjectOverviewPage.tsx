@@ -10,6 +10,7 @@ import {
 import { getApi } from '../services/api/client'
 import { startTask } from '../services/api/simulations'
 import { getProjectPerformance, type ProjectPerformance } from '../services/api/performance'
+import { ProjectManagerAgentPanel } from './ProjectManagerAgentPanel'
 import { LearnerTaskWorkspace, type TaskDetail } from './LearnerTaskWorkspacePage'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -24,6 +25,10 @@ interface TaskSummary {
   expected_outcome: string | null
   module_id: string | null
   blueprint_task_key: string | null
+  release_id: string | null
+  required_outputs: string[]
+  acceptance_criteria: string[]
+  prerequisite_task_ids: string[]
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -165,6 +170,11 @@ export function LearnerProjectOverviewPage() {
             <h1 id="learner-project-title">{overview.project_name}</h1>
             <p>{overview.project_summary}</p>
             <p className="project-hero-objective">{overview.business_objective}</p>
+            {overview.version > 0 && (
+              <p className="business-muted">
+                Published release · Blueprint v{overview.version}
+              </p>
+            )}
           </div>
           <div className="project-hero-side" aria-live="polite">
             {performance && <>
@@ -211,6 +221,8 @@ export function LearnerProjectOverviewPage() {
           {!performanceError && !performance && <p className="business-muted">Loading project progress...</p>}
         </article>
 
+        {projectId && <ProjectManagerAgentPanel key={projectId} projectId={projectId} />}
+
         <section className="project-task-queue" aria-labelledby="task-queue-title">
           <div className="project-section-heading">
             <div><div className="auth-eyebrow">Work queue</div><h2 id="task-queue-title">{selectedWorkArea ? selectedWorkArea : 'Choose a work area'}</h2></div>
@@ -249,6 +261,15 @@ export function LearnerProjectOverviewPage() {
                       <p className="task-status-text">{performance.tasks.find((item) => item.task_id === task.id)?.completed ? 'Completed' : 'Not Started'}</p>
                     )}
                     {task.description && <p>{task.description}</p>}
+                    {task.required_outputs.length > 0 && (
+                      <p><strong>Deliverables:</strong> {task.required_outputs.join('; ')}</p>
+                    )}
+                    {task.acceptance_criteria.length > 0 && (
+                      <p><strong>Acceptance criteria:</strong> {task.acceptance_criteria.join('; ')}</p>
+                    )}
+                    {task.prerequisite_task_ids.length > 0 && (
+                      <p className="business-muted">This task has {task.prerequisite_task_ids.length} prerequisite task(s).</p>
+                    )}
                     </div>
                     <Button
                       id={`task-btn-${task.id}`}
@@ -270,4 +291,3 @@ export function LearnerProjectOverviewPage() {
     </main>
   )
 }
-

@@ -166,6 +166,8 @@ class BlueprintOverview(BaseModel):
     work_areas: list[BlueprintWorkAreaView]
     assignments: list[BlueprintAssignmentView]
     overall_expected_outcome: str
+    release_id: UUID | None = None
+    schema_version: str | None = None
 
 
 class BlueprintApproval(BaseModel):

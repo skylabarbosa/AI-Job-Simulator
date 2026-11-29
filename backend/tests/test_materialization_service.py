@@ -104,17 +104,17 @@ class MaterializationServiceTests(unittest.TestCase):
 
     @patch("app.services.materialization_service.get_supabase_client")
     @patch("app.services.materialization_service._get_project")
-    def test_approved_blueprint_version_is_sent_to_single_rpc(self, get_project, get_client):
+    def test_legacy_blueprint_materialization_is_disabled(self, get_project, get_client):
         client = FakeClient([{ "id": str(uuid4()), "version": 2, "status": "approved", "blueprint_json": self.valid_blueprint() }])
         get_project.return_value = self.project
         get_client.return_value = client
 
-        result = materialize_project(self.project_id, self.user, self.profile)
+        with self.assertRaises(HTTPException) as error:
+            materialize_project(self.project_id, self.user, self.profile)
 
-        self.assertEqual(result.status, "materialized")
-        self.assertEqual(result.blueprint_version, 2)
-        self.assertEqual(client.rpc_calls[0][0], "materialize_approved_blueprint")
-        self.assertEqual(client.rpc_calls[0][1]["target_project_id"], str(self.project_id))
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn("Phase 7/8 release workflow", error.exception.detail)
+        self.assertEqual(client.rpc_calls, [])
 
     @patch("app.services.materialization_service._get_project")
     def test_learner_is_rejected_before_database_access(self, get_project):
@@ -179,8 +179,8 @@ class MaterializationServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             materialize_project(self.project_id, self.user, self.profile)
 
-        self.assertEqual(error.exception.status_code, 422)
-        self.assertEqual(len(client.rpc_calls), 1)
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(client.rpc_calls, [])
 
     @patch("app.services.materialization_service.get_supabase_client")
     @patch("app.services.materialization_service._get_project")
