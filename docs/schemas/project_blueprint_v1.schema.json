@@ -44,6 +44,7 @@
           "type": "array"
         },
         "validation_metadata": {
+          "additionalProperties": true,
           "title": "Validation Metadata",
           "type": "object"
         }
@@ -354,6 +355,7 @@
           "type": "array"
         },
         "original_submission": {
+          "additionalProperties": true,
           "title": "Original Submission",
           "type": "object"
         },
@@ -502,6 +504,7 @@
         },
         "optional_datasets": {
           "items": {
+            "additionalProperties": true,
             "type": "object"
           },
           "title": "Optional Datasets",
@@ -842,6 +845,7 @@
       "additionalProperties": false,
       "properties": {
         "submission": {
+          "additionalProperties": true,
           "title": "Submission",
           "type": "object"
         },
@@ -856,11 +860,13 @@
           "type": "string"
         },
         "plan": {
+          "additionalProperties": true,
           "title": "Plan",
           "type": "object"
         },
         "requirements": {
           "items": {
+            "additionalProperties": true,
             "type": "object"
           },
           "title": "Requirements",
@@ -868,6 +874,7 @@
         },
         "modules": {
           "items": {
+            "additionalProperties": true,
             "type": "object"
           },
           "title": "Modules",
@@ -875,6 +882,7 @@
         },
         "tasks": {
           "items": {
+            "additionalProperties": true,
             "type": "object"
           },
           "title": "Tasks",
@@ -882,6 +890,7 @@
         },
         "deliverables": {
           "items": {
+            "additionalProperties": true,
             "type": "object"
           },
           "title": "Deliverables",
@@ -889,6 +898,7 @@
         },
         "acceptance_criteria": {
           "items": {
+            "additionalProperties": true,
             "type": "object"
           },
           "title": "Acceptance Criteria",
